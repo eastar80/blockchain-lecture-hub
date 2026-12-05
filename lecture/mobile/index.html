@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <!-- 확대를 막지 않는다. 강사가 필요하면 손가락으로 더 키울 수 있어야 한다. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#ffffff" />
+  <title>강의 대본 · 블록체인 강의</title>
+  <meta name="description" content="강의장 PC 화면을 따라가며 현재 슬라이드의 강의자용 대본만 크게 보여주는 화면입니다." />
+  <meta name="robots" content="noindex, nofollow" />
+
+  <!-- 중계 주소를 운영에서 바꿔야 하면 여기 content 만 채운다.
+       비워 두면 대본 읽기와 수동 이동은 그대로 되고 PC2 따라가기만 꺼진다. -->
+  <meta name="lecture-relay" content="" />
+
+  <link rel="stylesheet" href="./mobile.css" />
+</head>
+<body>
+
+<!-- ============================================================
+     고정 상단 — 지금 어디를 읽고 있는지, PC2 와 이어져 있는지
+     ============================================================ -->
+<header class="bar bar-top">
+  <div class="bar-row">
+    <span id="position" class="position">L01 / 37</span>
+    <span id="stage" class="stage-tag" hidden>테스트</span>
+    <span id="status" class="status status-waiting">
+      <span class="dot" aria-hidden="true"></span><span id="statusText">PC2 연결 대기</span>
+    </span>
+  </div>
+  <h1 id="title" class="title">&nbsp;</h1>
+  <div class="bar-row bar-row-tools">
+    <div id="jumpBack" class="followback" hidden>
+      <button id="followButton" class="chip chip-strong" type="button">PC2 따라가기</button>
+    </div>
+    <div class="spacer"></div>
+    <div class="sizer" role="group" aria-label="글씨 크기">
+      <button id="fontDown" class="chip" type="button" aria-label="글씨 작게">A−</button>
+      <button id="fontUp" class="chip" type="button" aria-label="글씨 크게">A+</button>
+    </div>
+  </div>
+</header>
+
+<!-- ============================================================
+     대본 — 이 영역만 스크롤한다
+     ============================================================ -->
+<main id="scroller" class="scroller" tabindex="-1">
+  <p id="script" class="script"></p>
+
+  <details id="cueBox" class="fold" hidden>
+    <summary class="fold-head">진행 큐</summary>
+    <p id="cue" class="fold-body"></p>
+  </details>
+
+  <details id="cautionBox" class="fold" hidden>
+    <summary class="fold-head">주의사항</summary>
+    <p id="caution" class="fold-body"></p>
+  </details>
+
+  <p id="notice" class="notice" hidden></p>
+</main>
+
+<!-- ============================================================
+     고정 하단 — 휴대폰 대본만 움직인다. PC2 는 건드리지 않는다.
+     ============================================================ -->
+<nav class="bar bar-bottom" aria-label="대본 이동">
+  <button id="prev" class="nav" type="button">← 이전</button>
+  <button id="jump" class="nav nav-mid" type="button" aria-haspopup="dialog">
+    <span id="jumpLabel">L01</span> 이동
+  </button>
+  <button id="next" class="nav" type="button">다음 →</button>
+</nav>
+
+<!-- 번호 이동 -->
+<div id="sheetBackdrop" class="sheet-backdrop" hidden></div>
+<section id="sheet" class="sheet" hidden role="dialog" aria-modal="true" aria-label="화면 번호로 이동">
+  <div class="sheet-head">
+    <p class="sheet-title">화면 이동</p>
+    <button id="sheetClose" class="chip" type="button" aria-label="닫기">닫기</button>
+  </div>
+  <div id="sheetGrid" class="sheet-grid"></div>
+</section>
+
+<script src="../screens.js"></script>
+<script src="../presenter-notes.js"></script>
+<script src="../mobile-sync.js"></script>
+<script src="./mobile.js"></script>
+</body>
+</html>
