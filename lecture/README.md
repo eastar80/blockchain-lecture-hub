@@ -422,13 +422,18 @@ PC2 (학생 화면)  ──화면 복제──  빔프로젝터
 
 ### 중계 주소 설정
 
-운영 주소가 정해지면 둘 중 한 곳에 넣습니다.
+중계 주소는 `lecture/mobile-sync.js` 의 `MOBILE_RELAY_BASE` 에 들어 있습니다.
 
-1. `lecture/mobile-sync.js` 의 `MOBILE_RELAY_BASE`
-2. `lecture/mobile/index.html` 의 `<meta name="lecture-relay" content="…">`
+```
+https://lecture-sync.mrdion.kim
+```
 
-비워 두면 PC2 발행과 휴대폰 따라가기만 꺼지고 나머지는 전부 정상입니다.
-중계 서비스 자체는 `relay/README.md` 를 보세요. **아직 배포하지 않았습니다.**
+페이지 단위로 덮어쓰려면 `lecture/mobile/index.html` 의
+`<meta name="lecture-relay" content="…">` 를 씁니다.
+비우면 PC2 발행과 휴대폰 따라가기만 꺼지고 나머지는 전부 정상입니다.
+
+중계는 Cloudflare Workers **Free** 플랜 + SQLite Durable Object 로 돌아갑니다.
+배포·한도·비용은 `relay/README.md` 를 보세요.
 
 ### 현장 순서
 

@@ -54,28 +54,45 @@ node relay/tools/gen-screen-ids.mjs --check  # 어긋나면 실패 (검증 스�
 
 화면을 추가·변경하면 생성을 다시 돌려야 한다. 돌리지 않으면 `--check` 가 막는다.
 
-## 배포 (아직 수행하지 않음)
+## 배포
 
-Cloudflare 계정·과금·도메인 확인이 필요하므로 **이 저장소 작업에서는 배포하지 않았다.**
-배포할 때는 다음 순서로 한다.
+Workers **Free** 플랜에서 동작한다. 유료 전환이나 결제수단 등록이 필요 없다.
+설정은 `wrangler.toml` 에 이미 승인된 값으로 들어 있다(Worker 이름 `lecture-sync`,
+Custom Domain `lecture-sync.mrdion.kim`, SQLite 기반 Durable Object).
 
 ```bash
-cp relay/wrangler.toml.example relay/wrangler.toml   # ALLOWED_ORIGINS 확인
-cd relay && npx wrangler deploy
+cd relay
+npx wrangler login      # 브라우저가 열리고 Cloudflare 계정으로 승인
+npx wrangler deploy
 ```
 
-배포 후 받은 주소를 **두 곳**에 넣는다.
+배포하면 Cloudflare 가 다음을 만든다.
 
-1. `lecture/mobile-sync.js` 의 `MOBILE_RELAY_BASE`
-2. 또는 `lecture/mobile/index.html` 의 `<meta name="lecture-relay" content="...">`
+| 리소스 | 내용 |
+|---|---|
+| Worker | `lecture-sync` |
+| Durable Object | `ScreenState` (SQLite, migration tag `v1`) |
+| Custom Domain | `lecture-sync.mrdion.kim` — DNS 레코드 1건과 인증서를 Cloudflare 가 생성 |
 
-둘 다 비어 있으면 PC2 발행과 휴대폰 따라가기만 꺼지고, 나머지는 정상 동작한다.
+`mrdion.kim` 의 **기존 DNS 레코드는 건드리지 않는다.** `lecture-sync` 하위도메인만 추가된다.
+배포 전에 같은 이름의 레코드가 이미 있는지 확인하는 것이 안전하다.
 
-### 비용·플랜
+> 공식 문서 기준:
+> "Durable Objects are available both on Workers Free and Workers Paid plans.
+> **Workers Free plan: Only Durable Objects with SQLite storage backend are available.**"
 
-Durable Object 는 SQLite 기반 클래스(`new_sqlite_classes`)로 선언해 두었다.
-요청량은 강의 1회 기준 PC2 발행 약 1,000건 + 휴대폰 조회 약 3,000건 수준이다.
-실제 플랜 한도와 과금은 배포 전 Cloudflare 계정에서 확인해야 한다.
+### 무료 한도와 실제 사용량
+
+| 항목 | Free 한도 | 강의 1회(85분) 예상 |
+|---|---|---|
+| DO 요청 | 100,000 / 일 | 약 4,400 (PC2 발행 1,020 + 휴대폰 조회 3,400) |
+| DO 기간 | 13,000 GB-s / 일 | 약 640 GB-s |
+| SQL rows written | 100,000 / 일 | 약 1,000~4,000 |
+| SQL 저장 | 5 GB | 레코드 1건 |
+
+하루 여러 강의도 여유가 있다. 다만 PC2 를 하루 종일 켜 두면 heartbeat 가 계속 쌓여
+쓰기 한도(100,000행/일)에 근접할 수 있으므로, 강의가 끝나면 PC2 탭을 닫는 편이 좋다.
+한도를 넘으면 요청이 실패할 뿐 과금으로 넘어가지 않는다(`[limits] cpu_ms` 도 걸어 두었다).
 
 ## 로컬 검증
 

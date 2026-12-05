@@ -26,7 +26,7 @@
    로컬 테스트에서만:      ?relay=http://127.0.0.1:8899
                            (localhost 에서 연 페이지에서만 받는다. 운영 도메인에서는 무시)
    ------------------------------------------------------------ */
-const MOBILE_RELAY_BASE = '';
+const MOBILE_RELAY_BASE = 'https://lecture-sync.mrdion.kim';
 
 /** 중계 상태가 이보다 오래되면 'PC2 가 살아 있다'고 보지 않는다. 서버도 같은 값을 쓴다. */
 const MOBILE_RELAY_TTL_MS = 20000;

@@ -15,3 +15,7 @@ desktop.ini
 *_강의_전체흐름.md
 *_PPT_작성가이드.md
 LECTURE-*.md
+
+# 중계 배포 작업 산출물 (로컬 전용)
+relay/node_modules/
+relay/.wrangler/
