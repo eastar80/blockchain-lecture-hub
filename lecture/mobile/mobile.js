@@ -72,7 +72,8 @@
     pc2Id: null,
     mode: 'follow',
     link: 'waiting',
-    everLinked: false
+    everLinked: false,
+    lastLiveAt: 0        // 마지막으로 PC2 신호를 정상 수신한 시각
   };
 
   /* ------------------------------------------------------------
@@ -210,18 +211,23 @@
     if (result.state === 'live' && isKnown(result.screenId)) {
       state.link = 'live';
       state.everLinked = true;
+      state.lastLiveAt = Date.now();
       state.pc2Id = result.screenId;
       /* 따라가기 중이면 PC2 를 따라간다. 같은 ID 면 show() 가 아무것도 하지 않는다. */
       if (state.mode === 'follow') show(result.screenId);
     } else if (result.state === 'live' || result.state === 'stale') {
-      /* 'stale' 이거나, 살아 있다 해도 모르는 ID 면 정상 연동으로 보지 않는다.
-         기존 대본은 그대로 둔다. */
+      /* 'stale' 은 서버가 'PC2 신호가 멈췄다'고 판정한 것이다. 유예 없이 그대로 반영한다.
+         살아 있다 해도 모르는 ID 면 정상 연동으로 보지 않는다. 기존 대본은 그대로 둔다. */
       state.link = result.state === 'stale' ? 'stale' : 'error';
       if (result.state === 'stale' && isKnown(result.screenId)) state.pc2Id = result.screenId;
     } else if (result.state === 'empty') {
       state.link = state.everLinked ? 'stale' : 'error';
     } else {
-      state.link = 'error';
+      /* 조회 자체가 실패했다 — 네트워크 문제일 수 있다.
+         직전까지 잘 받고 있었다면 잠깐은 '연동 중'을 유지한다.
+         깜빡임을 막는 것이 목적이고, 유예가 지나면 정직하게 끊김으로 넘어간다. */
+      const within = state.lastLiveAt && (Date.now() - state.lastLiveAt) < MOBILE_LINK_GRACE_MS;
+      state.link = within ? 'live' : 'error';
     }
 
     renderStatus();

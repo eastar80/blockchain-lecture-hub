@@ -20,7 +20,7 @@
 import { SCREEN_IDS } from './screen-ids.js';
 
 /** 이 시간이 지나도록 발행이 없으면 PC2 가 살아 있다고 보지 않는다. */
-const FRESH_TTL_MS = 20000;
+const FRESH_TTL_MS = 45000;
 
 /** 최소한의 과부하 보호. 인증이 아니다. */
 const WRITE_WINDOW_MS = 10000;

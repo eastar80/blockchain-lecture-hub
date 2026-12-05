@@ -269,7 +269,10 @@ console.log('\nT06 수동 보기');
 console.log('\nT07 휴대폰 단절');
 {
   await phoneCtx.setOffline(true);
-  await sleep(2500);
+  await sleep(3000);
+  t('T07', '끊긴 직후 몇 초는 깜빡이지 않는다(유예)',
+    /PC2 연동 중/.test((await phoneState(phone)).status), (await phoneState(phone)).status);
+  await sleep(8000);                                                   // 유예(8초)를 넘긴다
   let s = await phoneState(phone);
   t('T07', '마지막 대본 유지', s.position.startsWith('L18'), s.position);
   t('T07', '연동 끊김 표시', /연동 끊김/.test(s.status), s.status);
@@ -384,12 +387,42 @@ console.log('\nT11 장시간 정지 (heartbeat)');
 {
   await phone.evaluate(() => { document.getElementById('scroller').scrollTop = 200; });
   const before = await phoneState(phone);
-  await sleep(21000);                                                  // TTL(20s) 을 넘겨 머문다
+  await sleep(50000);                                                  // TTL(45s) 을 넘겨 머문다
   const after = await phoneState(phone);
-  t('T11', '한 화면에 20초 넘게 머물러도 연동 유지', /PC2 연동 중/.test(after.status), after.status);
+  t('T11', '한 화면에 45초 넘게 머물러도 연동 유지', /PC2 연동 중/.test(after.status), after.status);
   t('T11', '대본이 반복 초기화되지 않음', after.scrollTop === before.scrollTop,
     `${before.scrollTop} -> ${after.scrollTop}`);
   t('T11', '화면 번호 그대로', after.position === before.position, `${before.position} -> ${after.position}`);
+}
+
+/* ===== T11b 일시적 조회 실패에 깜빡이지 않는다 ===== */
+console.log('\nT11b 일시적 실패 유예');
+{
+  const before = await phoneState(phone);
+  /* 중계 조회를 딱 3번만 실패시킨다 (1.5초 주기 → 약 4.5초, 유예 8초 안) */
+  let dropped = 0;
+  await phone.route('**/v1/current-screen*', route => {
+    if (dropped < 3) { dropped += 1; return route.abort('failed'); }
+    return route.continue();
+  });
+  await sleep(5000);
+  const mid = await phoneState(phone);
+  t('T11b', '조회가 몇 번 실패해도 연동 중을 유지', /PC2 연동 중/.test(mid.status), mid.status);
+  t('T11b', '대본도 그대로', mid.position === before.position, `${before.position} -> ${mid.position}`);
+  await phone.unroute('**/v1/current-screen*');
+  await sleep(2500);
+  t('T11b', '복구 후에도 정상', /PC2 연동 중/.test((await phoneState(phone)).status),
+    (await phoneState(phone)).status);
+
+  /* 유예를 넘겨 계속 실패하면 정직하게 끊김으로 간다 */
+  await phone.route('**/v1/current-screen*', route => route.abort('failed'));
+  await sleep(11000);
+  t('T11b', '유예를 넘기면 끊김으로 전환', /연동 끊김/.test((await phoneState(phone)).status),
+    (await phoneState(phone)).status);
+  await phone.unroute('**/v1/current-screen*');
+  await sleep(2500);
+  t('T11b', '다시 복구됨', /PC2 연동 중/.test((await phoneState(phone)).status),
+    (await phoneState(phone)).status);
 }
 
 /* ===== T12 잘못된 입력 ===== */
