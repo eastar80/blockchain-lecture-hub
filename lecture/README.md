@@ -26,6 +26,7 @@ lecture/
 ├─ presenter-notes.js  강의자용 대본 · 목표 시간 (Presenter 만 읽는다)
 ├─ lecture-sync.js  Presenter ↔ Stage 연결 (BroadcastChannel + localStorage · 같은 PC 안)
 ├─ mobile-sync.js   PC2 → 휴대폰 연결 (HTTPS 중계 · 다른 기기 사이)
+├─ live-dashboard.js  L36 에 실제 분산원장 Dashboard 끼우기 (iframe · PC2 에서만)
 ├─ lecture.css   강의 화면 전용 레이아웃 (토큰은 ../shared.css 재사용)
 ├─ app.js        Router / Renderer / Navigation
 ├─ mobile/       강사 휴대폰 대본 화면 (index.html · mobile.css · mobile.js · sw.js)
@@ -328,8 +329,8 @@ Presenter 는 강의용 PC 전용 화면입니다. 모바일 대응은 하지 �
 
 강의 화면에는 강사용 control 을 두지 않습니다. Demo 는 Presenter 에서만 시작합니다.
 
-- 실제 Dashboard 는 `https://repo.mrdion.kim` 입니다. `screens.js` 의 `real-network` 화면
-  `demo.url` 에 들어 있고, 비우면 Presenter 가 `Network Demo URL 미설정` 으로 표시합니다.
+- 실제 Dashboard 는 `https://dlt.mrdion.kim/lecture` 입니다. `screens.js` 의 `real-network`
+  화면 `demo.url` 에 들어 있고, 비우면 Presenter 가 `Network Demo URL 미설정` 으로 표시합니다.
 - Presenter 없이 확인할 때는 콘솔에서 아래를 쓸 수 있습니다.
 
 ```js
@@ -339,6 +340,61 @@ window.lectureCommand('RETURN_FROM_DEMO')   // demo.returnTo — closing 화면�
 
 - Demo 대본(Node → Block → Block Height → Transaction → Validator → 회수)과 2분 제한은
   `presenter-notes.js` 의 `PRESENTER_MODES['network-demo']` 에 있습니다.
+
+## L36 실시간 분산원장 Dashboard
+
+L36(`real-network`)의 미리보기 자리에 **지금 실제로 돌아가는 원장**을 끼웁니다.
+화면을 나가지 않고 숫자가 올라가는 것을 그대로 보여줄 수 있습니다.
+
+### 언제 끼우나 — PC2 모드에서만
+
+| 상황 | 보이는 것 |
+|---|---|
+| 일반 진행 (PC2 아님) | 지금까지와 똑같은 **정적 재현**. 원장 쪽으로 요청이 한 건도 나가지 않는다 |
+| PC2 (`?mobile-sync=1`) | 실시간 Dashboard. 연결이 안 되면 정적 재현으로 되돌아간다 |
+| 미리보기 (`?preview=1`) | 정적 재현. PDF 는 언제 뽑아도 같은 그림이어야 한다 |
+
+iframe 하나가 뜨면 그 창은 1초마다 원장을 조회합니다. 강의장 PC 한 대면 문제가 없지만,
+강의 사이트는 공개돼 있어 **아무나 L36 을 열 때마다** 운영 중인 Besu 노드로 조회가
+나가게 됩니다. 그래서 실제로 강의를 진행 중인 화면에서만 끼웁니다.
+
+### 실패하면 어떻게 되나
+
+실시간 화면이 `준비됐다` 고 알려올 때까지 **11초** 기다립니다. 그 안에 오지 않거나
+`조회 실패` 를 알려오면 iframe 을 거두고(= 조회를 멈추고) 정적 재현만 남깁니다.
+이때 오른쪽 위에 `정적 예시 · 실시간 조회 불가` 라벨이 붙습니다 —
+**멈춘 그림을 살아 있는 것처럼 보여주지 않기 위해서입니다.**
+
+강의는 어느 쪽이든 그대로 이어집니다. 강사가 할 일은 없습니다.
+`전체 Dashboard 열기 ↗` 링크는 실시간 성공 여부와 관계없이 남겨 둡니다.
+
+### 어떻게 믿나
+
+iframe 안은 다른 origin(`dlt.mrdion.kim`)입니다. 거기서 오는 메시지를 그대로 믿지 않습니다.
+
+1. `event.origin` 이 그 주소인가
+2. `event.source` 가 **이 코드가 만든 그 iframe** 인가
+3. 약속한 형식(`LECTURE_DLT_STATUS`)인가
+
+셋을 모두 통과한 것만 읽고, 읽는 것도 `ready` / `stale` / `error` 세 문자열 중 하나뿐입니다.
+반대 방향(강의 화면 → iframe)으로는 아무것도 보내지 않습니다.
+
+iframe 자체도 `sandbox="allow-scripts allow-same-origin"` 으로 폼·팝업·상위창 이동·
+다운로드를 막고, `tabindex="-1"` 로 Tab 순서에서 뺍니다.
+`allow-same-origin` 은 빼면 안 됩니다 — 빼면 iframe 이 출처 없는 창이 되어 메시지의
+origin 이 `"null"` 로 바뀌고, 저쪽이 자기 원장을 조회하는 것조차 막힙니다.
+
+반대쪽(`dlt.mrdion.kim`)도 `/lecture/embed` 에 `frame-ancestors` 를 걸어 이 강의 사이트와
+자기 자신만 감쌀 수 있게 해 두었습니다. 두 저장소가 같은 경계를 양쪽에서 잡고 있습니다.
+
+### 주소
+
+| | |
+|---|---|
+| 삽입용 (iframe) | `https://dlt.mrdion.kim/lecture/embed` |
+| 전체 Dashboard | `https://dlt.mrdion.kim/lecture` |
+
+두 값은 `screens.js` 의 `NETWORK_SNAPSHOT.url` 하나에서 나옵니다.
 
 ## 화면 크기
 
