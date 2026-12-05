@@ -775,7 +775,7 @@ const subwayMap = () => `
    ------------------------------------------------------------ */
 /* ------------------------------------------------------------
    도입 · 에필로그 helper
-   강사 소개(L02)와 실제 분산원장 회수(L33)는 원본 PDF 에 없는 화면이다.
+   강사 소개(L02)와 실제 분산원장 회수(L36)는 원본 PDF 에 없는 화면이다.
    ------------------------------------------------------------ */
 
 /** 강사 카드 — 누가 이 이야기를 하는가 */
@@ -799,10 +799,10 @@ const presenterCard = ({ name, role, tags, points }) => `
  *   큰 BLOCK HEIGHT · 최근 5개 블록이 이어진 모습 · 마지막 블록의 Hash/Parent/Tx
  * 캡처 이미지 대신 화면으로 그리는 이유는 프로젝터에서 글자가 살아 있어야 하기 때문이다.
  * 실시간 조회(RPC)는 하지 않는다. 아래 숫자는 멈춰 있는 한 장면이다.
- * L02(강의 처음)와 L33(강의 끝)이 같은 화면을 써야 회수가 된다. 두 곳 모두 이 helper 를 쓴다.
+ * L02(강의 처음)와 L36(강의 끝)이 같은 화면을 써야 회수가 된다. 두 곳 모두 이 helper 를 쓴다.
  * 숫자를 바꾸려면 아래 NETWORK_SNAPSHOT 하나만 고치면 두 화면에 함께 반영된다.
  * blocks 는 오래된 것 → 최신 순이고, 각 블록의 parent 는 바로 앞 블록의 hash 다.
- * 그 연결이 L33 에서 ‘Chain’ 을 짚는 자리이므로 값을 바꿀 때도 이 관계는 지킨다.
+ * 그 연결이 L36 에서 ‘Chain’ 을 짚는 자리이므로 값을 바꿀 때도 이 관계는 지킨다.
  */
 const NETWORK_SNAPSHOT = {
   url: 'dlt.mrdion.kim/lecture',
@@ -834,9 +834,26 @@ const NETWORK_BLOCKS = NETWORK_SNAPSHOT.blocks.map((b, i) => ({
 }));
 const NETWORK_LATEST = NETWORK_BLOCKS[NETWORK_BLOCKS.length - 1];
 
-const networkPreview = ({ tag, callouts = [], foot }) => `
-  <figure class="np">
+/* 실제로 돌아가는 Dashboard 의 주소.
+   /lecture 는 사람이 열어 보는 전체 화면, /lecture/embed 는 슬라이드에 끼워 넣는 띠다.
+   한 곳에만 적어 두 값이 어긋나지 않게 한다. */
+const NETWORK_DASHBOARD_URL = `https://${NETWORK_SNAPSHOT.url}`;
+const NETWORK_EMBED_URL = `${NETWORK_DASHBOARD_URL}/embed`;
+
+/**
+ * 분산원장 Dashboard 미리보기.
+ *
+ * 기본은 **정적 재현**이다. 위의 NETWORK_SNAPSHOT 을 그대로 그린다. 인터넷이 없어도,
+ * 원장이 멈춰 있어도, PDF 로 뽑아도 같은 그림이 나온다 — 강의 자료로서 그게 맞다.
+ *
+ * `live: true` 를 주면 **그 자리에 실시간 화면을 끼울 수 있는 상태**로만 만든다.
+ * 실제로 끼우는 일은 `live-dashboard.js` 가 하고, 끼우지 못하면 정적 재현이 그대로 남는다.
+ * 여기서는 자리와 안내 문구만 미리 깔아 둔다 — 그래야 실시간이 실패해도 화면이 비지 않는다.
+ */
+const networkPreview = ({ tag, callouts = [], foot, live = false }) => `
+  <figure class="np${live ? ' np-live' : ''}"${live ? ` data-live-src="${NETWORK_EMBED_URL}"` : ''}>
     ${tag ? `<figcaption class="np-tag">${tag}</figcaption>` : ''}
+    ${live ? '<div class="np-stack">' : ''}
     <div class="np-shot" role="img" aria-label="${NETWORK_SNAPSHOT.title} 화면 — 블록 높이 ${NETWORK_SNAPSHOT.height} 와 최근 블록 ${NETWORK_BLOCKS.length}개가 이어진 모습">
       <div class="np-bar">
         <span class="np-dots" aria-hidden="true"></span>
@@ -873,6 +890,12 @@ const networkPreview = ({ tag, callouts = [], foot }) => `
         </dl>
       </div>
     </div>
+    ${live ? `
+      <p class="np-live-note" hidden>정적 예시 · 실시간 조회 불가</p>
+    </div>
+    <p class="np-live-open" hidden>
+      <a href="${NETWORK_DASHBOARD_URL}" target="_blank" rel="noopener noreferrer">전체 Dashboard 열기 ↗</a>
+    </p>` : ''}
     ${callouts.length ? `<ul class="np-callouts">${callouts.map(c => `<li><strong>${c.name}</strong><span>${c.desc}</span></li>`).join('')}</ul>` : ''}
     ${foot ? `<p class="np-foot">${foot}</p>` : ''}
   </figure>`;
@@ -1040,7 +1063,7 @@ const SCREENS = [
   },
   {
     /* 신규 — 강사 포지셔닝. 원본 PDF 에는 없는 화면이다.
-       L33(real-network)에서 같은 Dashboard 를 다시 꺼내 회수한다 */
+       L36(real-network)에서 같은 Dashboard 를 다시 꺼내 회수한다 */
     id: 'why-me', section: 'A', type: 'concept', concept: 'intro',
     eyebrow: 'WHY ME',
     title: '제가 오늘 이 이야기를 드리는 이유',
@@ -1815,6 +1838,10 @@ const SCREENS = [
     body: [
       networkPreview({
         tag: '실제로 돌아가고 있는 분산원장',
+        /* 이 화면에서만 실시간 Dashboard 를 끼울 수 있게 한다.
+           L02 는 강의를 여는 화면이라 정적 재현 그대로 둔다 — 거기서까지 원장을 조회할
+           이유가 없고, 시작하자마자 네트워크에 기대면 실패할 자리만 늘어난다. */
+        live: true,
         /* 화면에 실제로 보이는 자리에만 이름을 붙인다.
            오늘 만든 두 노선의 단어가 그대로 하나씩 대응된다 */
         callouts: [
