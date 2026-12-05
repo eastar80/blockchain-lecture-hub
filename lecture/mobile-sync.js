@@ -28,6 +28,18 @@
    ------------------------------------------------------------ */
 const MOBILE_RELAY_BASE = 'https://lecture-sync.mrdion.kim';
 
+/**
+ * 중계의 운영 단계.
+ *
+ *   'test'       아직 누구나 발행(PUT)할 수 있다. 정식 운영이 아니다.
+ *                휴대폰 화면 상단에 '테스트' 표시가 붙는다.
+ *   'production' PC2 만 발행할 수 있도록 쓰기 제한이 들어간 뒤.
+ *
+ * 쓰기 제한 방안은 relay/README.md 의 '쓰기 권한 제한' 절을 보라.
+ * 그 방안을 적용하기 전까지 이 값을 'production' 으로 바꾸지 않는다.
+ */
+const MOBILE_RELAY_STAGE = 'test';
+
 /** 중계 상태가 이보다 오래되면 'PC2 가 살아 있다'고 보지 않는다. 서버도 같은 값을 쓴다. */
 const MOBILE_RELAY_TTL_MS = 20000;
 

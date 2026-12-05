@@ -188,6 +188,12 @@ console.log('\nT05 읽기 편의');
 
   let s = await phoneState(phone);
   t('T05', '기본 대본 글씨 23px', s.fontPx === '23px', s.fontPx);
+  const stageTag = await phone.evaluate(() => {
+    const e = document.getElementById('stage');
+    return { shown: !e.hidden, text: e.textContent.trim() };
+  });
+  t('T05', '쓰기 제한 전에는 테스트 표시가 보임',
+    stageTag.shown && stageTag.text === '테스트', JSON.stringify(stageTag));
   t('T05', '진행 큐·주의사항 표시', s.cueShown && s.cautionShown, JSON.stringify(s));
   const folds = await phone.evaluate(() => [...document.querySelectorAll('.fold')].map(f => f.open));
   t('T05', '접힘이 기본값', folds.every(o => o === false), JSON.stringify(folds));
@@ -501,9 +507,11 @@ console.log('\nT16 오프라인 캐시');
   await p.evaluate(() => navigator.serviceWorker.ready);
   await p.waitForTimeout(1500);
   const cached = await p.evaluate(async () => {
-    const c = await caches.open('lecture-mobile-v1');
-    const keys = await c.keys();
-    return keys.map(r => new URL(r.url).pathname).sort();
+    /* 캐시 이름은 sw.js 에서 올라갈 수 있으므로 고정하지 않고 찾아 쓴다 */
+    const names = (await caches.keys()).filter(n => n.startsWith('lecture-mobile-'));
+    const out = [];
+    for (const n of names) out.push(...(await (await caches.open(n)).keys()).map(r => new URL(r.url).pathname));
+    return out.sort();
   });
   t('T16', '대본·화면 데이터가 캐시됨',
     cached.some(u => u.endsWith('/presenter-notes.js')) && cached.some(u => u.endsWith('/screens.js')),

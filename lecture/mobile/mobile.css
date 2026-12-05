@@ -106,6 +106,22 @@ body {
 .status-manual  { color: var(--accent); }
 .status-off     { color: var(--muted); }
 
+/* 아직 쓰기 제한이 없는 단계라는 표시. 정식 운영에서는 사라진다. */
+.stage-tag {
+  flex: none;
+  margin-left: auto;
+  padding: 2px 8px;
+  border: 1px solid #f0dfc4;
+  border-radius: 999px;
+  background: #fffaf0;
+  color: var(--warn);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .02em;
+}
+/* 테스트 표시가 있으면 상태 칩은 그 오른쪽에 붙는다 */
+.stage-tag:not([hidden]) + .status { margin-left: 8px; }
+
 .title {
   margin: 4px 0 0;
   font-size: 17px;

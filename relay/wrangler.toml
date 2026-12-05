@@ -28,7 +28,3 @@ class_name = "ScreenState"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["ScreenState"]
-
-# 사용량 한도를 넘기면 요청이 실패하도록 둔다(과금으로 넘어가지 않는다).
-[limits]
-cpu_ms = 50

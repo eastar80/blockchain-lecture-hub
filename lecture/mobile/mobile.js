@@ -49,8 +49,15 @@
     sheet: document.getElementById('sheet'),
     sheetBackdrop: document.getElementById('sheetBackdrop'),
     sheetClose: document.getElementById('sheetClose'),
-    sheetGrid: document.getElementById('sheetGrid')
+    sheetGrid: document.getElementById('sheetGrid'),
+    stageTag: document.getElementById('stage')
   };
+
+  /* 쓰기 제한이 들어가기 전까지는 '테스트'임을 화면에 남긴다.
+     강의 중에 이 표시를 보고 정식 운영과 헷갈리지 않게 하기 위한 것이다. */
+  if (typeof MOBILE_RELAY_STAGE === 'string' && MOBILE_RELAY_STAGE === 'test') {
+    el.stageTag.hidden = false;
+  }
 
   /* ------------------------------------------------------------
      상태
