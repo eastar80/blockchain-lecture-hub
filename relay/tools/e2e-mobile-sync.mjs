@@ -190,10 +190,12 @@ console.log('\nT05 읽기 편의');
   t('T05', '기본 대본 글씨 23px', s.fontPx === '23px', s.fontPx);
   const stageTag = await phone.evaluate(() => {
     const e = document.getElementById('stage');
-    return { shown: !e.hidden, text: e.textContent.trim() };
+    return { shown: !e.hidden, text: e.textContent.trim(), stage: MOBILE_RELAY_STAGE };
   });
-  t('T05', '쓰기 제한 전에는 테스트 표시가 보임',
-    stageTag.shown && stageTag.text === '테스트', JSON.stringify(stageTag));
+  /* 'test' 면 표시가 보이고 'production' 이면 숨는다. 선언한 단계와 화면이 어긋나지 않아야 한다. */
+  t('T05', `단계 표시가 MOBILE_RELAY_STAGE('${stageTag.stage}')와 일치`,
+    stageTag.stage === 'test' ? (stageTag.shown && stageTag.text === '테스트') : !stageTag.shown,
+    JSON.stringify(stageTag));
   t('T05', '진행 큐·주의사항 표시', s.cueShown && s.cautionShown, JSON.stringify(s));
   const folds = await phone.evaluate(() => [...document.querySelectorAll('.fold')].map(f => f.open));
   t('T05', '접힘이 기본값', folds.every(o => o === false), JSON.stringify(folds));
