@@ -17,7 +17,7 @@ const repo = path.resolve(here, '..', '..');
 const idsFile = fs.readFileSync(path.join(repo, 'relay', 'src', 'screen-ids.js'), 'utf8');
 const SCREEN_IDS = new Set([...idsFile.matchAll(/'([a-z0-9-]+)'/g)].map(m => m[1]));
 
-const FRESH_TTL_MS = 20000;
+const FRESH_TTL_MS = 45000;
 const PORT = Number(process.argv[2] || 8899);
 
 /** 운영과 달리 테스트에서는 상태를 강제로 비우거나 늙힐 수 있어야 한다. */

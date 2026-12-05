@@ -40,8 +40,17 @@ const MOBILE_RELAY_BASE = 'https://lecture-sync.mrdion.kim';
  */
 const MOBILE_RELAY_STAGE = 'test';
 
-/** 중계 상태가 이보다 오래되면 'PC2 가 살아 있다'고 보지 않는다. 서버도 같은 값을 쓴다. */
-const MOBILE_RELAY_TTL_MS = 20000;
+/**
+ * 조회가 실패해도 이 시간 동안은 '끊겼다'고 말하지 않는다.
+ *
+ * 휴대폰은 1.5초마다 묻는다. 모바일 데이터에서는 요청 하나쯤 실패하는 일이 흔한데,
+ * 그때마다 '연동 끊김'이 떴다 사라지면 강의 중에 오히려 방해가 된다.
+ * 연속으로 이만큼 실패해야 비로소 끊긴 것으로 본다.
+ *
+ * 서버가 '오래됐다'(x-screen-fresh: 0)고 답한 경우는 이 유예를 적용하지 않는다.
+ * 그건 네트워크 문제가 아니라 PC2 가 실제로 신호를 멈췄다는 판정이기 때문이다.
+ */
+const MOBILE_LINK_GRACE_MS = 8000;
 
 /** PC2 가 같은 화면에 머물러도 이 간격으로 같은 ID 를 다시 발행한다(생존 신호). */
 const MOBILE_PUBLISH_HEARTBEAT_MS = 5000;
@@ -69,9 +78,17 @@ function mobileRelayBase() {
   const meta = document.querySelector('meta[name="lecture-relay"]');
   if (meta && meta.content) base = meta.content;
 
+  /* 로컬 검증 전용 통로. 운영 도메인에서는 아예 들어오지 않는다.
+     체험 왕복에서 복귀 주소에 query 가 남지 않으므로 탭에 기억해 둔다 —
+     그래야 로컬에서도 실제와 같은 경로를 확인할 수 있다. */
   if (mobileIsLocalHost()) {
     const override = new URLSearchParams(location.search).get('relay');
-    if (override) base = override;
+    if (override) {
+      base = override;
+      try { sessionStorage.setItem('lecture:relay-override', override); } catch { /* 무시 */ }
+    } else {
+      try { base = sessionStorage.getItem('lecture:relay-override') || base; } catch { /* 무시 */ }
+    }
   }
 
   base = String(base || '').trim().replace(/\/+$/, '');

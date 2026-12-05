@@ -269,7 +269,10 @@ console.log('\nT06 수동 보기');
 console.log('\nT07 휴대폰 단절');
 {
   await phoneCtx.setOffline(true);
-  await sleep(2500);
+  await sleep(3000);
+  t('T07', '끊긴 직후 몇 초는 깜빡이지 않는다(유예)',
+    /PC2 연동 중/.test((await phoneState(phone)).status), (await phoneState(phone)).status);
+  await sleep(8000);                                                   // 유예(8초)를 넘긴다
   let s = await phoneState(phone);
   t('T07', '마지막 대본 유지', s.position.startsWith('L18'), s.position);
   t('T07', '연동 끊김 표시', /연동 끊김/.test(s.status), s.status);
@@ -384,12 +387,42 @@ console.log('\nT11 장시간 정지 (heartbeat)');
 {
   await phone.evaluate(() => { document.getElementById('scroller').scrollTop = 200; });
   const before = await phoneState(phone);
-  await sleep(21000);                                                  // TTL(20s) 을 넘겨 머문다
+  await sleep(50000);                                                  // TTL(45s) 을 넘겨 머문다
   const after = await phoneState(phone);
-  t('T11', '한 화면에 20초 넘게 머물러도 연동 유지', /PC2 연동 중/.test(after.status), after.status);
+  t('T11', '한 화면에 45초 넘게 머물러도 연동 유지', /PC2 연동 중/.test(after.status), after.status);
   t('T11', '대본이 반복 초기화되지 않음', after.scrollTop === before.scrollTop,
     `${before.scrollTop} -> ${after.scrollTop}`);
   t('T11', '화면 번호 그대로', after.position === before.position, `${before.position} -> ${after.position}`);
+}
+
+/* ===== T11b 일시적 조회 실패에 깜빡이지 않는다 ===== */
+console.log('\nT11b 일시적 실패 유예');
+{
+  const before = await phoneState(phone);
+  /* 중계 조회를 딱 3번만 실패시킨다 (1.5초 주기 → 약 4.5초, 유예 8초 안) */
+  let dropped = 0;
+  await phone.route('**/v1/current-screen*', route => {
+    if (dropped < 3) { dropped += 1; return route.abort('failed'); }
+    return route.continue();
+  });
+  await sleep(5000);
+  const mid = await phoneState(phone);
+  t('T11b', '조회가 몇 번 실패해도 연동 중을 유지', /PC2 연동 중/.test(mid.status), mid.status);
+  t('T11b', '대본도 그대로', mid.position === before.position, `${before.position} -> ${mid.position}`);
+  await phone.unroute('**/v1/current-screen*');
+  await sleep(2500);
+  t('T11b', '복구 후에도 정상', /PC2 연동 중/.test((await phoneState(phone)).status),
+    (await phoneState(phone)).status);
+
+  /* 유예를 넘겨 계속 실패하면 정직하게 끊김으로 간다 */
+  await phone.route('**/v1/current-screen*', route => route.abort('failed'));
+  await sleep(11000);
+  t('T11b', '유예를 넘기면 끊김으로 전환', /연동 끊김/.test((await phoneState(phone)).status),
+    (await phoneState(phone)).status);
+  await phone.unroute('**/v1/current-screen*');
+  await sleep(2500);
+  t('T11b', '다시 복구됨', /PC2 연동 중/.test((await phoneState(phone)).status),
+    (await phoneState(phone)).status);
 }
 
 /* ===== T12 잘못된 입력 ===== */
@@ -488,6 +521,52 @@ console.log('\nT15 외부/체험 페이지');
   await pc2.goto(PC2_URL('L17'), { waitUntil: 'domcontentloaded' });
   await pc2.evaluate(() => { location.hash = '#/L19'; });
   t('T15', '연동 주소 복귀 시 최신 ID(L19)로 자동 동기화', (await waitPos(phone, 'L19')) >= 0, 'timeout');
+}
+
+/* ===== T15b 체험 왕복 뒤에도 PC2 모드가 유지된다 ===== */
+console.log('\nT15b 체험 왕복');
+{
+  await reset();
+  await pc2.goto(PC2_URL('L07'), { waitUntil: 'domcontentloaded' });   // 체험 진입 화면
+  await pc2.waitForTimeout(600);
+  await waitPos(phone, 'L07');
+
+  /* 강의 화면의 체험 버튼을 실제로 누른다 (같은 탭 이동) */
+  await pc2.click('.cta-button');
+  await pc2.waitForLoadState('domcontentloaded');
+  await sleep(800);
+  const onExp = await pc2.evaluate(() => location.pathname);
+  t('T15b', '체험도구로 이동함', /experience/.test(onExp), onExp);
+
+  /* 체험의 '강의 계속하기 →' 로 복귀 — 이 주소에는 query 가 없다 */
+  const back = await pc2.getAttribute('#returnNext', 'href').catch(() => null);
+  t('T15b', '복귀 주소에 query 가 없다(기존 흐름 그대로)', !!back && !/mobile-sync/.test(back), String(back));
+  await pc2.click('#returnNext');
+  await pc2.waitForLoadState('domcontentloaded');
+  await sleep(900);
+
+  const url = await pc2.evaluate(() => location.href);
+  t('T15b', '강의 화면으로 돌아옴', /lecture\/index\.html/.test(url), url);
+  t('T15b', '복귀 주소에는 여전히 query 가 없다', !/mobile-sync/.test(url), url);
+
+  /* 그래도 발행이 계속되어야 한다 */
+  const num = await pc2.evaluate(() => document.documentElement.dataset.screen);
+  t('T15b', `복귀 뒤에도 휴대폰이 따라옴 (${num})`, (await waitPos(phone, num)) >= 0, 'timeout');
+  await pc2.evaluate(() => { location.hash = '#/L12'; });
+  t('T15b', '복귀 뒤 이동도 따라옴', (await waitPos(phone, 'L12')) >= 0, 'timeout');
+  t('T15b', '연동 중 표시 유지', /PC2 연동 중/.test((await phoneState(phone)).status),
+    (await phoneState(phone)).status);
+
+  /* ?mobile-sync=0 으로 끌 수 있어야 한다 */
+  await pc2.goto(`${SITE}/lecture/index.html?mobile-sync=0&relay=${RELAY}#/L20`, { waitUntil: 'domcontentloaded' });
+  await sleep(1200);
+  const r = await relay('/v1/current-screen');
+  t('T15b', '?mobile-sync=0 으로 끄면 발행하지 않음',
+    r.body && r.body.screenId !== 'pow-verification', JSON.stringify(r.body));
+  await pc2.goto(`${SITE}/lecture/index.html?relay=${RELAY}#/L21`, { waitUntil: 'domcontentloaded' });
+  await sleep(1200);
+  const r2 = await relay('/v1/current-screen');
+  t('T15b', '끈 뒤에는 기억도 지워짐', r2.body && r2.body.screenId !== 'pow-ledger-commit', JSON.stringify(r2.body));
 }
 
 /* ===== T16 오프라인 캐시 ===== */
