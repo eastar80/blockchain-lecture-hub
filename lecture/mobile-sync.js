@@ -31,12 +31,12 @@ const MOBILE_RELAY_BASE = 'https://lecture-sync.mrdion.kim';
 /**
  * 중계의 운영 단계.
  *
- *   'test'       아직 누구나 발행(PUT)할 수 있다. 정식 운영이 아니다.
+ *   'test'       실제 강의장 PC + 실제 휴대폰으로 리허설 검증을 마치기 전.
  *                휴대폰 화면 상단에 '테스트' 표시가 붙는다.
- *   'production' PC2 만 발행할 수 있도록 쓰기 제한이 들어간 뒤.
+ *   'production' 리허설에서 연동·복구·단절이 확인된 뒤. 표시가 사라진다.
  *
- * 쓰기 제한 방안은 relay/README.md 의 '쓰기 권한 제한' 절을 보라.
- * 그 방안을 적용하기 전까지 이 값을 'production' 으로 바꾸지 않는다.
+ * 리허설 항목은 lecture/README.md 의 '리허설 검증' 절에 있다.
+ * 쓰기 권한 제한(발행 키 등)은 이번 범위가 아니다 — 이 값과 무관하다.
  */
 const MOBILE_RELAY_STAGE = 'test';
 
