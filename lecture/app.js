@@ -72,7 +72,35 @@ if (PREVIEW) document.documentElement.dataset.preview = 'on';
    보이는 것은 아무것도 바뀌지 않는다. 프로젝터에는 대본도 상태도 띄우지 않는다.
    미리보기(?preview=1)가 함께 오면 미리보기가 이긴다 — 발행하지 않는다.
    ------------------------------------------------------------ */
-const PC2 = !PREVIEW && new URLSearchParams(location.search).has('mobile-sync');
+const PC2_KEY = 'lecture:pc2-mode';
+
+/**
+ * PC2 모드인가.
+ *
+ * 주소의 ?mobile-sync=1 로 켜고, 켜진 사실을 그 탭에 기억한다.
+ *
+ * 기억해 두는 이유: 체험도구에 다녀오면 복귀 주소에 query 가 없다.
+ * (experience 쪽 lectureUrl() 이 #/Lxx 만 붙인다 — 그 흐름은 건드리지 않는다)
+ * 그대로 두면 체험 한 번에 PC2 모드가 꺼져 휴대폰이 따라오지 못한다.
+ *
+ * sessionStorage 라서 같은 탭 안에서만, 탭을 닫을 때까지만 남는다.
+ * 강제로 끄려면 ?mobile-sync=0 으로 연다.
+ */
+function pc2Requested() {
+  const params = new URLSearchParams(location.search);
+  if (params.has('mobile-sync')) {
+    const on = params.get('mobile-sync') !== '0';
+    try {
+      if (on) sessionStorage.setItem(PC2_KEY, '1');
+      else sessionStorage.removeItem(PC2_KEY);
+    } catch { /* 저장이 막혀 있어도 이번 화면에서는 주소대로 동작한다 */ }
+    return on;
+  }
+  try { return sessionStorage.getItem(PC2_KEY) === '1'; } catch { return false; }
+}
+
+/* 미리보기가 먼저다. PREVIEW 면 아래 호출 자체가 일어나지 않아 기억도 남기지 않는다. */
+const PC2 = !PREVIEW && pc2Requested();
 
 const publisher = PC2 && typeof createScreenPublisher === 'function'
   ? createScreenPublisher({ base: mobileRelayBase() })

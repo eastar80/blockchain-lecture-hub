@@ -78,9 +78,17 @@ function mobileRelayBase() {
   const meta = document.querySelector('meta[name="lecture-relay"]');
   if (meta && meta.content) base = meta.content;
 
+  /* 로컬 검증 전용 통로. 운영 도메인에서는 아예 들어오지 않는다.
+     체험 왕복에서 복귀 주소에 query 가 남지 않으므로 탭에 기억해 둔다 —
+     그래야 로컬에서도 실제와 같은 경로를 확인할 수 있다. */
   if (mobileIsLocalHost()) {
     const override = new URLSearchParams(location.search).get('relay');
-    if (override) base = override;
+    if (override) {
+      base = override;
+      try { sessionStorage.setItem('lecture:relay-override', override); } catch { /* 무시 */ }
+    } else {
+      try { base = sessionStorage.getItem('lecture:relay-override') || base; } catch { /* 무시 */ }
+    }
   }
 
   base = String(base || '').trim().replace(/\/+$/, '');
