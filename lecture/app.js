@@ -61,6 +61,24 @@ function screenIdFromHash() {
 const PREVIEW = new URLSearchParams(location.search).has('preview');
 if (PREVIEW) document.documentElement.dataset.preview = 'on';
 
+/* ------------------------------------------------------------
+   PC2 모드 — 강의장 PC 에서 휴대폰 대본을 따라오게 할 때 (?mobile-sync=1)
+
+   이 모드에서 달라지는 것은 두 가지뿐이다.
+     1. 화면을 그린 뒤 현재 고정 ID 를 중계에 발행한다 (휴대폰이 읽어 간다).
+     2. 같은 PC 의 Presenter 채널에 참여하지 않는다.
+        PC2 는 강사가 직접 넘기는 화면이고, 기존 Presenter 와 함께 쓰지 않는다.
+
+   보이는 것은 아무것도 바뀌지 않는다. 프로젝터에는 대본도 상태도 띄우지 않는다.
+   미리보기(?preview=1)가 함께 오면 미리보기가 이긴다 — 발행하지 않는다.
+   ------------------------------------------------------------ */
+const PC2 = !PREVIEW && new URLSearchParams(location.search).has('mobile-sync');
+
+const publisher = PC2 && typeof createScreenPublisher === 'function'
+  ? createScreenPublisher({ base: mobileRelayBase() })
+  : null;
+if (publisher) publisher.start();
+
 const els = {
   progress: document.querySelector('#progress'),
   stage: document.querySelector('#stage'),
@@ -353,6 +371,9 @@ function render(id) {
     lectureWrite(LECTURE_KEYS.mode, 'lecture');
     announceStage();                                // Presenter 가 따라오도록 알린다
   }
+  /* PC2 모드에서만 — 실제로 그려진 화면의 고정 ID 를 휴대폰 쪽에 알린다.
+     키보드·목차·주소 직접 입력·뒤로 가기, 어느 경로로 들어왔든 여기 한 곳을 지난다. */
+  if (publisher) publisher.publish(screen.id);
   window.scrollTo({ top: 0, behavior: 'auto' });
 
   /* 새 화면 본문으로 포커스를 옮긴다.
@@ -459,7 +480,7 @@ window.lectureCommand = name =>
    움직인 결과를 알려주기만 한다. 진행의 主는 Presenter 다.
    Stage 에서 직접 넘기던 기존 조작(버튼·단축키·목차)은 그대로 살아 있다.
    ------------------------------------------------------------ */
-const sync = PREVIEW ? null : createLectureSync(onSyncMessage);
+const sync = (PREVIEW || PC2) ? null : createLectureSync(onSyncMessage);
 
 /* 창을 연 직후의 첫 알림은 ‘내가 열렸다’는 뜻일 뿐이다.
    Presenter 가 이미 진행 중이라면 그 위치를 따라가야지, Presenter 를 첫 화면으로
