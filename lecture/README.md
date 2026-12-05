@@ -387,6 +387,32 @@ origin 이 `"null"` 로 바뀌고, 저쪽이 자기 원장을 조회하는 것�
 반대쪽(`dlt.mrdion.kim`)도 `/lecture/embed` 에 `frame-ancestors` 를 걸어 이 강의 사이트와
 자기 자신만 감쌀 수 있게 해 두었습니다. 두 저장소가 같은 경계를 양쪽에서 잡고 있습니다.
 
+### 서버(Caddy) 설정이 필요하다
+
+`dlt.mrdion.kim` 은 **도메인 전체에 `X-Frame-Options: DENY`** 를 내려주고 있습니다
+(2026-12-05 실측). 이 헤더는 `frame-ancestors` 보다 강해서, 그대로 두면 실시간 삽입은
+**반드시 차단됩니다.** `X-Frame-Options` 에는 `DENY` 와 `SAMEORIGIN` 밖에 없어 특정
+사이트 한 곳만 허용할 수 없으므로, 삽입 경로에서만 이 헤더를 **빼고** 같은 일을 더 정확히
+하는 `frame-ancestors` 에 맡겨야 합니다.
+
+```caddyfile
+# 기존 header 블록 뒤에 둔다. 다른 경로는 DENY 를 그대로 유지한다.
+@embed path /lecture/embed /lecture/embed/*
+header @embed -X-Frame-Options
+```
+
+적용 후 확인:
+
+```
+curl -I https://dlt.mrdion.kim/lecture/embed   # x-frame-options 없음 · CSP frame-ancestors 있음
+curl -I https://dlt.mrdion.kim/lecture         # x-frame-options: DENY 그대로
+```
+
+**고치지 않아도 강의는 그대로 진행됩니다.** L36 은 11초 뒤 정적 재현 + `정적 예시 ·
+실시간 조회 불가` 라벨로 떨어집니다(실제 `DENY` 응답으로 검증함). 다만 그 11초가
+아깝다면 `screens.js` 의 `real-network` 화면에서 `live: true` 를 빼면 시도조차 하지
+않습니다.
+
 ### 주소
 
 | | |
