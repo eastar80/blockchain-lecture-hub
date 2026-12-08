@@ -102,6 +102,9 @@ function pc2Requested() {
 /* 미리보기가 먼저다. PREVIEW 면 아래 호출 자체가 일어나지 않아 기억도 남기지 않는다. */
 const PC2 = !PREVIEW && pc2Requested();
 
+/* L36 에 끼워 둔 실시간 Dashboard 를 거두는 함수. 화면을 옮길 때마다 갈아 끼운다. */
+let unmountLive = () => {};
+
 const publisher = PC2 && typeof createScreenPublisher === 'function'
   ? createScreenPublisher({ base: mobileRelayBase() })
   : null;
@@ -402,6 +405,14 @@ function render(id) {
   /* PC2 모드에서만 — 실제로 그려진 화면의 고정 ID 를 휴대폰 쪽에 알린다.
      키보드·목차·주소 직접 입력·뒤로 가기, 어느 경로로 들어왔든 여기 한 곳을 지난다. */
   if (publisher) publisher.publish(screen.id);
+
+  /* L36 의 분산원장 미리보기를 실제 Dashboard 로 바꾼다.
+     renderStage 가 방금 본문을 새로 그렸으므로 그 뒤여야 한다.
+     화면을 떠나면 반드시 거둔다 — 안 보이는 iframe 이 1초마다 원장을 조회하게 두지 않는다. */
+  unmountLive();
+  unmountLive = typeof mountLiveDashboard === 'function'
+    ? mountLiveDashboard({ enabled: PC2 && !PREVIEW })
+    : () => {};
   window.scrollTo({ top: 0, behavior: 'auto' });
 
   /* 새 화면 본문으로 포커스를 옮긴다.

@@ -4636,3 +4636,79 @@ html[data-preview] .skip-link { display: none; }
 /* 글자가 커지면서 L27 표의 1fr 칸이 좁은 화면에서 줄어들지 못해 넘쳤다.
    grid 의 1fr 은 최소값이 auto 라 내용보다 작아지지 않는다. 0 으로 풀어 준다 */
 .runtable-row { grid-template-columns: auto auto minmax(0, 1fr) auto; }
+
+/* ============================================================
+   L36 실시간 분산원장 Dashboard
+   ------------------------------------------------------------
+   정적 재현(.np-shot)이 먼저 그려져 있고, 실시간 값이 오면 live-dashboard.js 가
+   그 안의 글자만 제자리에서 바꾼다. iframe 도, 겹치는 칸도 없다 — 같은 DOM 이라
+   높이가 흔들리지 않고, 실패하면 글자만 되돌리면 된다.
+   ============================================================ */
+
+.np-live { position: relative; }
+
+/* 주소 표시줄 오른쪽의 상태 표시. LIVE · 시각 / 갱신 지연 / 원장 응답 없음 */
+.np-live-state {
+  margin-left: auto;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: .72rem;
+  font-weight: 800;
+  letter-spacing: .02em;
+  white-space: nowrap;
+}
+
+.np-live[data-live="on"] .np-live-state { background: #e6f7ec; color: #176b3a; }
+.np-live[data-live="stale"] .np-live-state { background: #fff4de; color: #8a5a00; }
+.np-live[data-live="error"] .np-live-state { background: #fdebea; color: #a12c23; }
+
+/* 실시간으로 넘어간 순간 — 주인공 숫자에 살아 있다는 표시만 살짝 준다 */
+.np-live[data-live="on"] .np-height-v { color: #176b3a; }
+
+/* Worker 가 5개 Block 의 parent → hash 연결을 확인하지 못했으면 화살표 대신 물음표.
+   "이어져 있다" 는 이 화면의 주장이므로 확인되지 않은 것을 확인된 것처럼 그리지 않는다. */
+.np-live[data-linked="no"] .np-block + .np-block::before { content: '?'; color: #a12c23; }
+.np-live[data-linked="no"] .np-block-p { color: #a12c23; }
+
+/* 실시간을 포기했을 때만 붙는 라벨.
+   화면이 지금 보여주는 것이 실제 원장이 아니라는 사실을 숨기지 않는다. */
+.np-live-note {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 1;
+  margin: 0;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(11, 18, 32, .72);
+  color: #fff;
+  font-size: .72rem;
+  font-weight: 800;
+  letter-spacing: .02em;
+}
+
+/* figcaption(np-tag)이 있으면 라벨이 그 아래 .np-shot 의 오른쪽 위에 오도록 내린다 */
+.np-live > .np-tag + .np-shot ~ .np-live-note { top: 2.2rem; }
+
+.np-live-open {
+  margin: 0;
+  text-align: right;
+}
+
+.np-live-open a {
+  color: var(--primary-deep);
+  font-size: .82rem;
+  font-weight: 800;
+  text-decoration: none;
+  border-bottom: 1px solid currentColor;
+}
+
+/* 프로젝터에서는 보조 문구를 조금 키운다. 본문 규칙과 같은 눈금을 쓴다. */
+@media (min-width: 900px) {
+  .np-live-state { font-size: var(--pj-meta); }
+  .np-live-note { font-size: var(--pj-meta); }
+  .np-live-open a { font-size: var(--pj-meta); }
+}

@@ -1,0 +1,40 @@
+# lecture-live/wrangler.toml — 강의 L36 용 분산원장 상태 조회 (읽기 전용)
+#
+# Workers Free 플랜 기준 설정이다. 비밀값은 들어 있지 않다.
+# relay/(모바일 대본 중계, Worker 'lecture-sync')와는 별개의 Worker 다.
+# 그쪽 소스·설정·Durable Object·Custom Domain 은 건드리지 않는다.
+#
+# 로컬 검증(배포·DNS 변경 없음):  cd lecture-live && npx wrangler dev --remote
+# 배포(별도 승인 뒤):             cd lecture-live && npx wrangler login && npx wrangler deploy
+
+name = "lecture-live"
+main = "src/worker.js"
+compatibility_date = "2026-11-01"
+
+# 공개 주소는 Custom Domain 하나뿐이다. workers.dev 주소는 끈다 (최상위 키 — [vars] 같은 표보다 앞에 둔다).
+# routes 를 지우면서 이 값을 그대로 두면 Worker 에 주소가 없어지므로 둘은 함께 바꾼다.
+workers_dev = false
+
+# Custom Domain (2026-12-08 승인). 배포 시 mrdion.kim 영역에 DNS 레코드 1건과 인증서를 Cloudflare 가 만든다.
+# 기존 레코드(lecture-sync 포함)는 건드리지 않는다.
+[[routes]]
+pattern = "lecture-live.mrdion.kim"
+custom_domain = true
+
+[vars]
+# 호출할 수 있는 Origin. CORS 는 인증 수단이 아니라 오호출 방지용이다.
+ALLOWED_ORIGINS = "https://blockchain.mrdion.kim"
+# 조회할 원장. 이미 공개된 읽기 전용 경로이며 Worker 는 여기로 eth_getBlockByNumber 만 보낸다.
+RPC_URL = "https://dlt.mrdion.kim/rpc"
+
+[[durable_objects.bindings]]
+name = "CHAIN_STATE"
+class_name = "ChainState"
+
+# SQLite 기반 Durable Object. Workers Free 플랜에서 쓸 수 있는 것은 이 방식뿐이다.
+# 저장소는 쓰지 않고 메모리만 쓴다(원장 상태는 언제든 다시 조회하면 된다).
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ChainState"]
+
+# [limits] cpu_ms 는 Free 플랜에서 거부된다(배포 실측 2026-12-08, code 100328). Free 플랜의 기본 CPU 한도(10 ms)가 그대로 적용된다.

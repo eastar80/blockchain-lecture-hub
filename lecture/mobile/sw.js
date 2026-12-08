@@ -12,7 +12,7 @@
    파일을 고치면 CACHE 버전을 올린다. 올리지 않으면 예전 사본이 남는다.
    ============================================================ */
 
-const CACHE = 'lecture-mobile-v5';
+const CACHE = 'lecture-mobile-v6';
 
 /* 대본 화면이 혼자 서려면 이만큼이 필요하다. */
 const ASSETS = [

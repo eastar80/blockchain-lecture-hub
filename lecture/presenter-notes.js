@@ -221,7 +221,8 @@ const PRESENTER_NOTES = {
   'real-network': {
     targetSeconds: 90,
     script: "그래서 저도 공부하면서 조금 더 큰 것을 하나 만들어봤습니다.\n\n강의 처음에 잠깐 보여드렸던 화면입니다.\n\n처음보다...\n뭐가 좀 보이시나요?\n\nBlock이 하나씩 쌓이고 있고,\n그 Block들이 parent로 이어져 Chain이 되고 있고,\n네 개의 Validator 중 셋이 동의해야 한 칸이 늘어나는 Consensus가 돌고 있습니다.\n\n오늘 따로 배웠던 개념들이 실제 하나의 시스템 안에서 같이 움직이고 있습니다.",
-    cue: "질문 후 2~3초 기다린다.\n화면에 붙은 이름표(Block · Chain · Consensus)만 짚는다.\n지금은 거래가 없어서 Block이 비어 있지만, Block은 계속 만들어지고 있습니다 — Tx 0 은 이 한 마디로만 넘긴다."
+    cue: "질문 후 2~3초 기다린다.\n화면에 붙은 이름표(Block · Chain · Consensus)만 짚는다.\n지금은 거래가 없어서 Block이 비어 있지만, Block은 계속 만들어지고 있습니다 — Tx 0 은 이 한 마디로만 넘긴다.\n\n[실시간 화면] 이 화면은 실제로 돌아가는 원장을 그대로 띄운다(연동이 되면 저절로 바뀐다).\n숫자가 올라가는 순간을 한 번 기다렸다가 손으로 짚는다 — 말로 설명하는 것보다 그 2초가 낫다.\n주소 표시줄 오른쪽에 ‘LIVE · 시각’ 이 보이면 실시간이다. 연동이 안 되면 ‘정적 예시 · 실시간 조회 불가’ 라벨이 붙는다. 그대로 진행하면 된다.",
+    caution: "라벨이 붙어 있는데 ‘지금 올라가고 있습니다’ 라고 말하지 않는다. 그때는 멈춘 그림이다.\n화면이 안 바뀐다고 기다리지 않는다 — 10초면 저절로 판정되고, 강의는 어느 쪽이든 그대로 이어진다.\n숫자나 Hash 값을 읽어 주지 않는다. 올라간다는 사실만 보이면 된다."
   },
   'closing': {
     targetSeconds: 40,
@@ -232,7 +233,7 @@ const PRESENTER_NOTES = {
 };
 
 /* Network Demo — 번호가 붙은 강의 화면이 아니라 Presenter 의 모드다.
-   real-network(L33)에서 들어가고 끝나면 closing(L34)으로 돌아온다.
+   real-network(L36)에서 들어가고 끝나면 closing(L37)으로 돌아온다.
    실제 주소는 screens.js 의 real-network 화면 demo.url 에 있다. */
 const PRESENTER_MODES = {
   'network-demo': {

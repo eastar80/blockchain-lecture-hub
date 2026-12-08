@@ -26,13 +26,14 @@ lecture/
 ├─ presenter-notes.js  강의자용 대본 · 목표 시간 (Presenter 만 읽는다)
 ├─ lecture-sync.js  Presenter ↔ Stage 연결 (BroadcastChannel + localStorage · 같은 PC 안)
 ├─ mobile-sync.js   PC2 → 휴대폰 연결 (HTTPS 중계 · 다른 기기 사이)
+├─ live-dashboard.js  L36 의 분산원장 화면에 실제 값 채우기 (Worker 조회 · PC2 에서만)
 ├─ lecture.css   강의 화면 전용 레이아웃 (토큰은 ../shared.css 재사용)
 ├─ app.js        Router / Renderer / Navigation
 ├─ mobile/       강사 휴대폰 대본 화면 (index.html · mobile.css · mobile.js · sw.js)
 └─ qr/           체험 진입용 QR (현재 화면에서는 쓰지 않음)
 ```
 
-중계 서비스(Cloudflare Worker) 소스는 저장소 루트의 `relay/` 에 따로 있습니다.
+중계 서비스(Cloudflare Worker) 소스는 저장소 루트의 `relay/` 에, L36 원장 상태 조회 Worker 는 `lecture-live/` 에 따로 있습니다.
 GitHub Pages 배포와 분리되어 있습니다.
 
 ## 화면 ID — 고정 ID 와 화면 번호
@@ -328,8 +329,8 @@ Presenter 는 강의용 PC 전용 화면입니다. 모바일 대응은 하지 �
 
 강의 화면에는 강사용 control 을 두지 않습니다. Demo 는 Presenter 에서만 시작합니다.
 
-- 실제 Dashboard 는 `https://repo.mrdion.kim` 입니다. `screens.js` 의 `real-network` 화면
-  `demo.url` 에 들어 있고, 비우면 Presenter 가 `Network Demo URL 미설정` 으로 표시합니다.
+- 실제 Dashboard 는 `https://dlt.mrdion.kim/lecture` 입니다. `screens.js` 의 `real-network`
+  화면 `demo.url` 에 들어 있고, 비우면 Presenter 가 `Network Demo URL 미설정` 으로 표시합니다.
 - Presenter 없이 확인할 때는 콘솔에서 아래를 쓸 수 있습니다.
 
 ```js
@@ -339,6 +340,77 @@ window.lectureCommand('RETURN_FROM_DEMO')   // demo.returnTo — closing 화면�
 
 - Demo 대본(Node → Block → Block Height → Transaction → Validator → 회수)과 2분 제한은
   `presenter-notes.js` 의 `PRESENTER_MODES['network-demo']` 에 있습니다.
+
+## L36 실시간 분산원장 Dashboard
+
+L36(`real-network`)의 분산원장 재현에 **지금 실제로 돌아가는 원장**의 값을 채웁니다.
+화면을 나가지 않고 숫자가 올라가는 것을 그대로 보여줄 수 있습니다.
+
+이 페이지가 원장(RPC)을 직접 부르지 않습니다. 읽기 전용 Cloudflare Worker(`lecture-live/`)가
+원장을 2초에 한 번 보고 정리해 둔 상태를 받아 옵니다. iframe 도, 다른 origin 과의 메시지
+교환도 없습니다.
+
+```
+분산원장 공개 RPC  →  Cloudflare Worker (lecture-live)  →  L36 (이 페이지가 직접 그린다)
+```
+
+### 언제 조회하나 — PC2 모드로 L36 에 머무는 동안만
+
+| 상황 | 보이는 것 |
+|---|---|
+| 일반 진행 (PC2 아님) | 지금까지와 똑같은 **정적 재현**. Worker 로도 원장으로도 요청이 한 건도 나가지 않는다 |
+| PC2 (`?mobile-sync=1`) | L36 에 들어오면 2초마다 Worker 에 묻고 숫자를 바꾼다. L36 을 떠나면 타이머와 진행 중인 요청을 모두 거둔다. 탭이 가려져 있으면 쉰다 |
+| 미리보기 (`?preview=1`) | 정적 재현. PDF 는 언제 뽑아도 같은 그림이어야 한다 |
+
+강의 사이트는 공개돼 있어 **아무나 L36 을 열 때마다** 요청이 나가게 둘 이유가 없습니다.
+그래서 실제로 강의를 진행 중인 화면에서만 켭니다. 시청자가 몇 명이든 원장이 받는 부하는
+Worker 조회기 1개뿐입니다(Worker 가 같은 2초 안의 요청을 하나로 합칩니다).
+L36 에 한 시간 넘게 머물면 조회를 스스로 멈춥니다 — Workers Free 플랜의 요청 한도는
+모바일 대본 중계와 계정 단위로 함께 쓰기 때문입니다.
+
+### 무엇이 바뀌나
+
+정적 재현의 칸(Consensus · Validators · Quorum · BLOCK HEIGHT · 최근 Block 5개의 번호 ·
+Hash · Parent · Tx)에 실제 값을 **제자리에서** 씁니다. DOM 을 바꿔 끼우지 않으므로
+칸 높이가 흔들리지 않습니다. 주소 표시줄 오른쪽에 상태가 붙습니다.
+
+| 표시 | 뜻 |
+|---|---|
+| `LIVE · 14:02:11` | 원장 응답 정상, 높이가 올라가는 중 |
+| `갱신 지연 · 마지막 Block n초 전` | 원장은 응답하지만 10초 넘게 새 Block 이 없음. 숫자는 맞다 |
+| `원장 응답 없음 · 마지막 갱신 시각` | Worker 가 원장에서 값을 못 받는 중. 마지막 값을 그대로 둔다 |
+| `조회 실패 · 마지막 갱신 시각` | 이 페이지가 Worker 에 닿지 못함(네트워크·503). 즉시 LIVE 표시를 거두고 마지막 값을 둔다 |
+| `… · Block 연결 미확인` | Worker 가 5개 Block 의 parent → hash 연결을 확인하지 못함. 화살표 대신 `?` 를 그린다 |
+
+시각은 모두 브라우저의 '지금' 이 아니라 **Worker 가 원장에서 값을 받은 시각(`rpcAt`)** 입니다.
+Worker 가 모르는 값(Validator · Quorum · Consensus 가 null)은 정적 예시의 숫자를 남기지 않고 `—` 로 비웁니다.
+
+### 실패하면 어떻게 되나
+
+처음 값이 **10초** 안에 오지 않으면, 또는 한 번 붙은 뒤 **10초(5회) 연속** 실패하면
+조회를 멈추고 정적 재현의 글자로 되돌립니다. 이때 오른쪽 위에
+`정적 예시 · 실시간 조회 불가` 라벨이 붙습니다 —
+**멈춘 그림을 살아 있는 것처럼 보여주지 않기 위해서입니다.**
+
+강의는 어느 쪽이든 그대로 이어집니다. 강사가 할 일은 없습니다.
+`전체 Dashboard 열기 ↗` 링크는 실시간 성공 여부와 관계없이 남겨 둡니다.
+
+### 서버 쪽에 필요한 것
+
+분산원장 운영 서버(소스·Caddy·Besu)에는 **아무 변경도 필요 없습니다.** Worker 는 이미
+공개돼 있는 읽기 전용 RPC 경로를 브라우저와 같은 방식으로 부를 뿐입니다.
+Worker 의 배포·주소는 `lecture-live/README.md` 를 보세요.
+
+### 주소
+
+| | |
+|---|---|
+| 상태 조회 (Worker) | `screens.js` 의 `NETWORK_LIVE_API` — `https://lecture-live.mrdion.kim/v1/chain-status` (Custom Domain 승인 뒤 확정) |
+| 전체 Dashboard | `https://dlt.mrdion.kim/lecture` (`NETWORK_SNAPSHOT.url`) |
+
+로컬 확인: `lecture-live/README.md` 의 "로컬 검증" — `?live-api=` 는 **localhost 에서 연
+페이지에서만** 받습니다. PC2 모드(`?mobile-sync=1`)는 화면 ID 를 중계에 발행하므로, 로컬에서는
+반드시 `&relay=http://127.0.0.1:8899`(로컬 중계)를 함께 붙여 **운영 중계 Worker 에 발행되지 않게** 합니다.
 
 ## 화면 크기
 
