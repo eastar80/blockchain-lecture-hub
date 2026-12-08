@@ -4668,6 +4668,11 @@ html[data-preview] .skip-link { display: none; }
 /* 실시간으로 넘어간 순간 — 주인공 숫자에 살아 있다는 표시만 살짝 준다 */
 .np-live[data-live="on"] .np-height-v { color: #176b3a; }
 
+/* Worker 가 5개 Block 의 parent → hash 연결을 확인하지 못했으면 화살표 대신 물음표.
+   "이어져 있다" 는 이 화면의 주장이므로 확인되지 않은 것을 확인된 것처럼 그리지 않는다. */
+.np-live[data-linked="no"] .np-block + .np-block::before { content: '?'; color: #a12c23; }
+.np-live[data-linked="no"] .np-block-p { color: #a12c23; }
+
 /* 실시간을 포기했을 때만 붙는 라벨.
    화면이 지금 보여주는 것이 실제 원장이 아니라는 사실을 숨기지 않는다. */
 .np-live-note {

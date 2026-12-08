@@ -379,6 +379,11 @@ Hash · Parent · Tx)에 실제 값을 **제자리에서** 씁니다. DOM 을 �
 | `LIVE · 14:02:11` | 원장 응답 정상, 높이가 올라가는 중 |
 | `갱신 지연 · 마지막 Block n초 전` | 원장은 응답하지만 10초 넘게 새 Block 이 없음. 숫자는 맞다 |
 | `원장 응답 없음 · 마지막 갱신 시각` | Worker 가 원장에서 값을 못 받는 중. 마지막 값을 그대로 둔다 |
+| `조회 실패 · 마지막 갱신 시각` | 이 페이지가 Worker 에 닿지 못함(네트워크·503). 즉시 LIVE 표시를 거두고 마지막 값을 둔다 |
+| `… · Block 연결 미확인` | Worker 가 5개 Block 의 parent → hash 연결을 확인하지 못함. 화살표 대신 `?` 를 그린다 |
+
+시각은 모두 브라우저의 '지금' 이 아니라 **Worker 가 원장에서 값을 받은 시각(`rpcAt`)** 입니다.
+Worker 가 모르는 값(Validator · Quorum · Consensus 가 null)은 정적 예시의 숫자를 남기지 않고 `—` 로 비웁니다.
 
 ### 실패하면 어떻게 되나
 
@@ -404,7 +409,8 @@ Worker 의 배포·주소는 `lecture-live/README.md` 를 보세요.
 | 전체 Dashboard | `https://dlt.mrdion.kim/lecture` (`NETWORK_SNAPSHOT.url`) |
 
 로컬 확인: `lecture-live/README.md` 의 "로컬 검증" — `?live-api=` 는 **localhost 에서 연
-페이지에서만** 받습니다.
+페이지에서만** 받습니다. PC2 모드(`?mobile-sync=1`)는 화면 ID 를 중계에 발행하므로, 로컬에서는
+반드시 `&relay=http://127.0.0.1:8899`(로컬 중계)를 함께 붙여 **운영 중계 Worker 에 발행되지 않게** 합니다.
 
 ## 화면 크기
 

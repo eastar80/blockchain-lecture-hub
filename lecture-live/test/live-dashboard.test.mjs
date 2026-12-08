@@ -238,12 +238,15 @@ test('네트워크 오류·503·잘못된 본문도 실패로 세고, 5회 연�
     () => okJson({ nonsense: true })
   ];
   for (const k of kinds) { b.respond(k); await b.advance(2000); }
-  assert.equal(b.figure.dataset.live, 'on', '4회까지는 유지');
+  assert.equal(b.figure.dataset.live, 'error', '4회까지는 되돌리지 않되 LIVE 표시는 즉시 거둔다');
+  assert.match(text(b.figure, '[data-np="state"]'), /^조회 실패 · 마지막 갱신 /);
+  assert.equal(text(b.figure, '[data-np="height"]'), '1', '숫자는 마지막 값 그대로');
   b.respond(() => okJson(live(2)));
   await b.advance(2000);
   assert.equal(text(b.figure, '[data-np="height"]'), '2');
+  assert.equal(b.figure.dataset.live, 'on', '성공하면 LIVE 로 돌아온다');
   for (const k of kinds) { b.respond(k); await b.advance(2000); }
-  assert.equal(b.figure.dataset.live, 'on', '성공으로 계수가 초기화돼 다시 4회');
+  assert.equal(b.figure.dataset.live, 'error', '성공으로 계수가 초기화돼 다시 4회까지는 되돌리지 않는다');
   b.respond(kinds[0]);
   await b.advance(2000);
   assert.equal(b.figure.dataset.live, undefined, '5회째에 되돌린다');
@@ -368,4 +371,105 @@ test('한 시간 자동 종료 뒤 L36 에 다시 들어오면(다시 mount) 조
   await fresh.flush();
   assert.equal(fresh.fetches.length, 1);
   assert.equal(text(fresh.figure, '[data-np="height"]'), '3');
+});
+
+const localTime = iso => new Date(iso).toLocaleTimeString('ko-KR', { hour12: false });
+
+test('Validator·Quorum·Consensus 가 null 이면 정적 예시 값을 남기지 않고 — 로 비운다', async () => {
+  const b = browser();
+  b.respond(() => okJson(live(10, 'live', { consensus: null, validators: null, quorum: null })));
+  b.mount({ enabled: true });
+  await b.flush();
+  assert.equal(text(b.figure, '[data-np="consensus"]'), '—');
+  assert.equal(text(b.figure, '[data-np="validators"]'), '—');
+  assert.equal(text(b.figure, '[data-np="quorum"]'), '—');
+  assert.equal(text(b.figure, '[data-np="height"]'), '10');
+  // 되돌리면 정적 예시 값으로
+  b.respond(() => { throw new TypeError('network'); });
+  await b.advance(10000);
+  assert.equal(text(b.figure, '[data-np="validators"]'), '4');
+  assert.equal(text(b.figure, '[data-np="consensus"]'), 'QBFT');
+});
+
+test('표시 시각은 브라우저의 지금이 아니라 Worker 의 rpcAt 이다 (LIVE · 원장 응답 없음 · 조회 실패 모두)', async () => {
+  const RPC_AT = '2026-12-08T05:12:33.120Z';
+  const b = browser();
+  b.respond(() => okJson(live(10, 'live', { rpcAt: RPC_AT })));
+  b.mount({ enabled: true });
+  await b.flush();
+  assert.equal(text(b.figure, '[data-np="state"]'), `LIVE · ${localTime(RPC_AT)}`);
+
+  // Worker 는 살아 있지만 원장을 못 보는 중 — Worker 가 준 마지막 성공 시각을 쓴다
+  const OLD = '2026-12-08T05:10:00.000Z';
+  b.respond(() => okJson(live(10, 'error', { rpcAt: OLD })));
+  await b.advance(2000);
+  assert.equal(b.figure.dataset.live, 'error');
+  assert.equal(text(b.figure, '[data-np="state"]'), `원장 응답 없음 · 마지막 갱신 ${localTime(OLD)}`);
+
+  // Worker 자체에 닿지 못함 — 마지막으로 성공한 응답의 rpcAt
+  b.respond(() => okJson(live(11, 'live', { rpcAt: RPC_AT })));
+  await b.advance(2000);
+  assert.equal(b.figure.dataset.live, 'on');
+  b.respond(() => { throw new TypeError('network'); });
+  await b.advance(2000);
+  assert.equal(b.figure.dataset.live, 'error', '조회 실패 즉시 LIVE 표시를 거둔다');
+  assert.equal(text(b.figure, '[data-np="state"]'), `조회 실패 · 마지막 갱신 ${localTime(RPC_AT)}`);
+  assert.equal(text(b.figure, '[data-np="height"]'), '11', '숫자는 마지막 값 그대로');
+});
+
+test('visibilitychange 가 요청 도중에 오면 중복 요청을 만들지 않고, 거둔 뒤에는 아무 요청도 없다', async () => {
+  const b = browser();
+  b.respond(() => ({ pending: true }));
+  const cleanup = b.mount({ enabled: true });
+  await b.flush();
+  assert.equal(b.fetches.length, 1);
+  b.document.hidden = false;
+  b.document.dispatch('visibilitychange');
+  b.document.dispatch('visibilitychange');
+  await b.flush();
+  assert.equal(b.fetches.length, 1, '진행 중이면 새 요청을 만들지 않는다');
+  assert.equal(b.pendingTimers, 2, '타이머는 readyTimer 와 요청 시간 초과 하나씩뿐(중복 polling 없음)');
+
+  // 요청이 끝나면 다음 주기 하나만 잡힌다
+  b.respond(() => okJson(live(1)));
+  await b.advance(4100);                      // 4초 시간 초과 → 실패 → 2초 뒤 다음 주기
+  const n = b.fetches.length;
+  b.document.dispatch('visibilitychange');    // 가려졌다 돌아옴(진행 중 아님) → 즉시 1건
+  await b.flush();
+  assert.equal(b.fetches.length, n + 1);
+  await b.advance(1000);
+  assert.equal(b.fetches.length, n + 1, '즉시 조회가 다음 주기를 대신한다(2초 전에는 또 묻지 않는다)');
+  await b.advance(1000);
+  assert.equal(b.fetches.length, n + 2);
+
+  cleanup();
+  const after = b.fetches.length;
+  b.document.dispatch('visibilitychange');
+  await b.advance(30000);
+  assert.equal(b.fetches.length, after, '거둔 뒤 visibilitychange 는 무시된다');
+  assert.equal(b.pendingTimers, 0);
+  assert.equal(b.fetches.every(f => f.aborted || f.url), true);
+});
+
+test('Worker 의 linked:false 면 이어진 Chain 으로 표시하지 않는다', async () => {
+  const b = browser();
+  b.respond(() => okJson(live(10, 'live', { linked: false })));
+  b.mount({ enabled: true });
+  await b.flush();
+  assert.equal(b.figure.dataset.live, 'on');
+  assert.equal(b.figure.dataset.linked, 'no');
+  assert.match(text(b.figure, '[data-np="state"]'), / · Block 연결 미확인$/);
+  assert.match(b.figure.querySelector('.np-shot').getAttribute('aria-label'), /연결 미확인/);
+  b.respond(() => okJson(live(11, 'live', { linked: true })));
+  await b.advance(2000);
+  assert.equal(b.figure.dataset.linked, 'yes');
+  assert.doesNotMatch(text(b.figure, '[data-np="state"]'), /연결 미확인/);
+  b.respond(() => okJson(live(11, 'stale', { linked: false })));
+  await b.advance(2000);
+  assert.equal(b.figure.dataset.linked, 'no');
+  assert.match(text(b.figure, '[data-np="state"]'), /^갱신 지연 .* · Block 연결 미확인$/);
+  // 되돌리면 표시도 걷힌다
+  b.respond(() => { throw new TypeError('network'); });
+  await b.advance(10000);
+  assert.equal(b.figure.dataset.linked, undefined);
 });

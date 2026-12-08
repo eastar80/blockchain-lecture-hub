@@ -79,6 +79,16 @@ lecture-live/
 `src/rpc.js`·`src/qbft.js` 는 mini-financial-dlt 저장소 `frontend/src/lib/` 의 TypeScript 를
 JavaScript 로 옮긴 것이다. 규칙이 바뀌면 양쪽을 함께 본다.
 
+## 정적 화면·허용 ID 가 그대로인지 (머지 뒤에도)
+
+```bash
+node lecture-live/tools/check-static-screens.mjs            # 기준 ref 는 main (인수로 바꿀 수 있다)
+```
+
+`lecture/screens.js` 를 기준 ref 와 함께 평가해 **L03(`why-me`) 본문이 바이트 단위로 같은지**,
+화면 37개의 ID·순서가 같은지, `relay/src/screen-ids.js` 가 `screens.js` 와 일치하는지(CR 무시)를 본다.
+`gen-screen-ids.mjs --check` 가 Windows 에서 CRLF 때문에 실패할 때도 이 검사는 같은 사실을 확인한다.
+
 ## 테스트
 
 ```bash
@@ -100,12 +110,13 @@ cd lecture-live && npm test        # = node --test "test/**/*.test.mjs"
 ```bash
 node lecture-live/tools/local-live.mjs 8898 --fake           # 가짜 원장. 2초마다 Block 1개. 네트워크 불필요
 node lecture-live/tools/local-live.mjs 8898 --rpc https://dlt.mrdion.kim/rpc   # 실제 공개 RPC (읽기 전용)
+node relay/tools/local-relay.mjs 8899                        # 로컬 중계 — PC2 모드가 운영 중계에 발행하지 않게 한다
 python3 -m http.server 8777                                  # 저장소 루트에서
-# PC2 모드로 L36:
-#   http://127.0.0.1:8777/lecture/index.html?mobile-sync=1&live-api=http://127.0.0.1:8898/v1/chain-status#/L36
+# PC2 모드로 L36 (relay= 를 빼면 PC2 모드가 운영 중계 Worker lecture-sync 에 화면 ID 를 발행한다 — 반드시 붙인다):
+#   http://127.0.0.1:8777/lecture/index.html?mobile-sync=1&relay=http://127.0.0.1:8899&live-api=http://127.0.0.1:8898/v1/chain-status#/L36
 ```
 
-`?live-api=` 는 **localhost 에서 연 페이지에서만** 받는다. 운영 도메인에서는 무시된다.
+`?live-api=`·`?relay=` 는 **localhost 에서 연 페이지에서만** 받는다. 운영 도메인에서는 무시된다.
 가짜 원장에는 테스트 전용 통로가 있다(`/__test/down?on=1` 원장 장애, `/__test/stop` Block 생성 멈춤).
 운영 Worker 에는 없다.
 
@@ -135,6 +146,7 @@ npx wrangler deploy
 | Worker | `lecture-live` |
 | Durable Object | `ChainState` (SQLite, migration tag `v1`; 저장소는 쓰지 않고 메모리만) |
 | 주소 | 기본은 `workers.dev` (DNS 변경 없음). Custom Domain `lecture-live.mrdion.kim` 은 `wrangler.toml` 의 `[[routes]]` 주석을 풀고 배포하면 Cloudflare 가 DNS 레코드 1건과 인증서를 만든다 |
+| workers.dev 주소 | Custom Domain 이 붙은 뒤에는 `workers_dev = false` 를 함께 켜서 **공개 주소를 하나로** 줄인다(`wrangler.toml` 에 주석으로 준비돼 있다). 둘 다 끄면 Worker 에 주소가 없어지므로 반드시 routes 와 함께 바꾼다 |
 
 `mrdion.kim` 의 **기존 DNS 레코드는 건드리지 않는다.** 기존 Worker `lecture-sync` 와
 그 Custom Domain 도 그대로다. 주소가 확정되면 `lecture/screens.js` 의 `NETWORK_LIVE_API` 를 맞춘다.

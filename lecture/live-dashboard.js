@@ -28,10 +28,13 @@
 
    ------------------------------------------------------------
    판정 (Worker 가 준다)
-     live   원장 응답 정상 + 높이가 올라가는 중   → 숫자를 바꾸고 LIVE 표시
+     live   원장 응답 정상 + 높이가 올라가는 중   → 숫자를 바꾸고 'LIVE · 시각' 표시 (시각은 Worker 의 rpcAt)
      stale  원장 응답 정상 + 높이가 10초 이상 그대로 → 숫자는 맞으니 두고 '갱신 지연' 표시
-     error  Worker 가 원장에서 값을 못 받는 중     → 마지막 값을 두고 '원장 응답 없음' 표시
-   Worker 자체가 안 되거나(네트워크·503) error 가 이어지면 정적 재현으로 되돌린다.
+     error  Worker 가 원장에서 값을 못 받는 중     → 마지막 값을 두고 '원장 응답 없음 · 마지막 갱신 시각' 표시
+   Worker 자체에 닿지 못하면(네트워크·503·잘못된 본문) 그 즉시 '조회 실패 · 마지막 갱신 시각' 으로 바꾼다.
+   어느 쪽이든 5회(10초) 이어지면 정적 재현으로 되돌린다.
+   Worker 가 모르는 값(Validator·Quorum·Consensus 가 null)은 — 로 비우고, 5개 Block 의
+   parent → hash 연결이 확인되지 않았으면(linked:false) 이어진 Chain 으로 그리지 않는다.
    ============================================================ */
 
 /** Block 높이 조회 주기. Worker 의 캐시 주기와 같다(2초). */
@@ -63,7 +66,13 @@ const LIVE_MAX_RUN_MS = 60 * 60 * 1000;
 const liveFormatNumber = n => Number(n).toLocaleString('en-US');
 /** 정적 재현과 같은 모양: 0x + 8자리 … 4자리 */
 const liveShortHash = h => (typeof h === 'string' && h.length > 16 ? `${h.slice(0, 10)}…${h.slice(-4)}` : String(h || ''));
-const liveClock = () => new Date().toLocaleTimeString('ko-KR', { hour12: false });
+/** Worker 가 준 시각(ISO)을 강의장 PC 의 지역 시각으로. 브라우저의 '지금' 이 아니라 원장에서 값을 받은 시각이다. */
+function liveTimeOf(iso) {
+  const d = new Date(iso || '');
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString('ko-KR', { hour12: false });
+}
+/** Worker 가 모르는 값(null)은 정적 예시의 숫자를 남기지 않고 — 로 비운다. */
+const liveDash = v => (v === null || v === undefined ? '—' : v);
 
 function liveIsLocalHost() {
   const h = location.hostname;
@@ -155,9 +164,9 @@ function mountLiveDashboard({ enabled }) {
 
   /** Worker 응답을 정적 재현의 칸에 쓴다. 비어 있는 값(null)은 칸을 건드리지 않는다. */
   function paint(s) {
-    put(slots.consensus, s.consensus);
-    put(slots.validators, s.validators);
-    put(slots.quorum, s.quorum);
+    put(slots.consensus, liveDash(s.consensus));
+    put(slots.validators, liveDash(s.validators));
+    put(slots.quorum, liveDash(s.quorum));
     put(slots.height, liveFormatNumber(s.height));
     const blocks = Array.isArray(s.blocks) ? s.blocks : [];
     /* 정적 재현의 칸 수(5)에 맞춰 오래된 것부터 채운다. 받은 Block 이 모자라면 앞칸을 비운다. */
@@ -174,7 +183,9 @@ function mountLiveDashboard({ enabled }) {
       put(slots.latestParent, liveShortHash(latest.parentHash));
       put(slots.latestTx, latest.tx);
     }
-    shot.setAttribute('aria-label', `실제 분산원장 화면 — 블록 높이 ${liveFormatNumber(s.height)} 와 최근 블록 ${blocks.length}개가 이어진 모습`);
+    /* Worker 가 5개의 parent → hash 연결을 직접 대조한 결과다. 확인되지 않았으면 이어진 Chain 으로 그리지 않는다. */
+    figure.dataset.linked = s.linked === true ? 'yes' : 'no';
+    shot.setAttribute('aria-label', `실제 분산원장 화면 — 블록 높이 ${liveFormatNumber(s.height)} 와 최근 블록 ${blocks.length}개${s.linked === true ? '가 이어진 모습' : ' (연결 미확인)'}`);
   }
 
   function showState(kind, text) {
@@ -186,6 +197,8 @@ function mountLiveDashboard({ enabled }) {
   let settled = false;      // 첫 값을 받았는가
   let stopped = false;      // 거두었거나 포기했는가
   let failures = 0;         // 연속 실패 수
+  let inflight = false;     // 요청이 진행 중인가 — 같은 순간에 두 번 묻지 않는다
+  let lastRpcAt = '';       // Worker 가 마지막으로 원장에서 값을 받은 시각(ISO)
   let timer = 0;
   let readyTimer = 0;
   let controller = null;
@@ -206,6 +219,7 @@ function mountLiveDashboard({ enabled }) {
     for (const [el, text] of original) el.textContent = text;
     shot.removeAttribute('aria-label');
     delete figure.dataset.live;
+    delete figure.dataset.linked;
     if (state) { state.hidden = true; state.textContent = ''; }
     if (note) note.hidden = false;
   }
@@ -215,18 +229,21 @@ function mountLiveDashboard({ enabled }) {
     timer = window.setTimeout(tick, LIVE_POLL_MS);
   }
 
-  function fail() {
+  function fail(text) {
     failures += 1;
-    if (settled ? failures >= LIVE_FAIL_LIMIT : false) giveUp();
-    /* 첫 값 전의 실패는 readyTimer 가 판정한다 — 몇 번 실패했느냐보다 얼마나 기다렸느냐가 기준이다. */
+    if (!settled) return;   // 첫 값 전의 실패는 readyTimer 가 판정한다 — 몇 번이냐보다 얼마나 기다렸느냐가 기준이다
+    if (failures >= LIVE_FAIL_LIMIT) { giveUp(); return; }
+    /* LIVE 표시를 바로 거둔다. 숫자는 마지막 값 그대로 두되, 지금 보이는 것이 몇 시 값인지 적는다. */
+    showState('error', text);
   }
 
   async function tick() {
-    if (stopped) return;
+    if (stopped || inflight) return;
     if (Date.now() - startedAt > LIVE_MAX_RUN_MS) { giveUp(); return; }
     /* 가려져 있으면 조회를 건너뛴다. 타이머는 유지해 돌아왔을 때 바로 이어간다. */
     if (document.hidden) { schedule(); return; }
 
+    inflight = true;
     controller = new AbortController();
     const signal = controller.signal;
     const abortTimer = window.setTimeout(() => controller && controller.abort(), LIVE_REQUEST_TIMEOUT_MS);
@@ -238,34 +255,36 @@ function mountLiveDashboard({ enabled }) {
       if (stopped) return;
 
       if (s.status === 'error') {
-        /* Worker 는 살아 있지만 원장을 못 보는 중. 마지막 값을 두고 알린다. 이어지면 포기한다. */
-        if (settled) showState('error', `원장 응답 없음 · 마지막 갱신 ${liveClock()}`);
-        fail();
+        /* Worker 는 살아 있지만 원장을 못 보는 중. 마지막 값을 두고, 그 값이 몇 시 것인지 적는다. 이어지면 포기한다. */
+        fail(`원장 응답 없음 · 마지막 갱신 ${liveTimeOf(s.rpcAt || lastRpcAt)}`);
         return;
       }
       failures = 0;
+      lastRpcAt = s.rpcAt || lastRpcAt;
       paint(s);
       if (!settled) { settled = true; window.clearTimeout(readyTimer); if (note) note.hidden = true; }
+      const linkNote = s.linked === true ? '' : ' · Block 연결 미확인';
       if (s.status === 'stale') {
         const sec = Math.round((s.ageMs || 0) / 1000);
-        showState('stale', `갱신 지연 · 마지막 Block ${sec}초 전`);
+        showState('stale', `갱신 지연 · 마지막 Block ${sec}초 전${linkNote}`);
       } else {
-        showState('on', `LIVE · ${liveClock()}`);
+        showState('on', `LIVE · ${liveTimeOf(s.rpcAt)}${linkNote}`);
       }
     } catch {
       /* 거둔 뒤의 abort 는 실패가 아니다. 그 밖의 네트워크 오류·시간 초과·503·잘못된 본문은 실패다. */
       if (stopped) return;
-      fail();
+      fail(`조회 실패 · 마지막 갱신 ${liveTimeOf(lastRpcAt)}`);
     } finally {
       window.clearTimeout(abortTimer);
       controller = null;
+      inflight = false;
       schedule();
     }
   }
 
-  /** 가려졌다 돌아오면 다음 주기를 기다리지 않고 바로 다시 본다. */
+  /** 가려졌다 돌아오면 다음 주기를 기다리지 않고 바로 다시 본다. 요청이 진행 중이면 그것이 끝나며 다음을 잡는다. */
   function onVisible() {
-    if (document.hidden || stopped) return;
+    if (document.hidden || stopped || inflight) return;
     window.clearTimeout(timer);
     void tick();
   }
