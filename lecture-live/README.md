@@ -170,7 +170,7 @@ Workers Free 의 요청 한도(100,000/일)와 Durable Object 한도는 **계정
 - Worker 는 IP 당 10초 60건을 넘으면 429 로 끊는다 (429 도 요청 수에는 세어지므로 완전한 보호는 아니다 —
   Custom Domain 을 쓰면 zone 의 WAF/Rate limiting 규칙을 앞에 둘 수 있다)
 
-한도를 넘으면 요청이 실패할 뿐 과금으로 넘어가지 않는다(`[limits] cpu_ms` 도 걸어 두었다).
+한도를 넘으면 요청이 실패할 뿐 과금으로 넘어가지 않는다. (`[limits] cpu_ms` 는 Free 플랜에서 배포가 거부되므로 두지 않는다 — Free 의 기본 CPU 한도 10 ms 가 그대로 적용된다.)
 그 경우 L36 은 정적 재현으로 떨어지고, 중계(`lecture-sync`)도 같은 한도의 영향을 받을 수 있다.
 
 ## 비밀값
