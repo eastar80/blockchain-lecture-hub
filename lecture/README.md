@@ -26,14 +26,14 @@ lecture/
 ├─ presenter-notes.js  강의자용 대본 · 목표 시간 (Presenter 만 읽는다)
 ├─ lecture-sync.js  Presenter ↔ Stage 연결 (BroadcastChannel + localStorage · 같은 PC 안)
 ├─ mobile-sync.js   PC2 → 휴대폰 연결 (HTTPS 중계 · 다른 기기 사이)
-├─ live-dashboard.js  L36 에 실제 분산원장 Dashboard 끼우기 (iframe · PC2 에서만)
+├─ live-dashboard.js  L36 의 분산원장 화면에 실제 값 채우기 (Worker 조회 · PC2 에서만)
 ├─ lecture.css   강의 화면 전용 레이아웃 (토큰은 ../shared.css 재사용)
 ├─ app.js        Router / Renderer / Navigation
 ├─ mobile/       강사 휴대폰 대본 화면 (index.html · mobile.css · mobile.js · sw.js)
 └─ qr/           체험 진입용 QR (현재 화면에서는 쓰지 않음)
 ```
 
-중계 서비스(Cloudflare Worker) 소스는 저장소 루트의 `relay/` 에 따로 있습니다.
+중계 서비스(Cloudflare Worker) 소스는 저장소 루트의 `relay/` 에, L36 원장 상태 조회 Worker 는 `lecture-live/` 에 따로 있습니다.
 GitHub Pages 배포와 분리되어 있습니다.
 
 ## 화면 ID — 고정 ID 와 화면 번호
@@ -343,84 +343,68 @@ window.lectureCommand('RETURN_FROM_DEMO')   // demo.returnTo — closing 화면�
 
 ## L36 실시간 분산원장 Dashboard
 
-L36(`real-network`)의 미리보기 자리에 **지금 실제로 돌아가는 원장**을 끼웁니다.
+L36(`real-network`)의 분산원장 재현에 **지금 실제로 돌아가는 원장**의 값을 채웁니다.
 화면을 나가지 않고 숫자가 올라가는 것을 그대로 보여줄 수 있습니다.
 
-### 언제 끼우나 — PC2 모드에서만
+이 페이지가 원장(RPC)을 직접 부르지 않습니다. 읽기 전용 Cloudflare Worker(`lecture-live/`)가
+원장을 2초에 한 번 보고 정리해 둔 상태를 받아 옵니다. iframe 도, 다른 origin 과의 메시지
+교환도 없습니다.
+
+```
+분산원장 공개 RPC  →  Cloudflare Worker (lecture-live)  →  L36 (이 페이지가 직접 그린다)
+```
+
+### 언제 조회하나 — PC2 모드로 L36 에 머무는 동안만
 
 | 상황 | 보이는 것 |
 |---|---|
-| 일반 진행 (PC2 아님) | 지금까지와 똑같은 **정적 재현**. 원장 쪽으로 요청이 한 건도 나가지 않는다 |
-| PC2 (`?mobile-sync=1`) | 실시간 Dashboard. 연결이 안 되면 정적 재현으로 되돌아간다 |
+| 일반 진행 (PC2 아님) | 지금까지와 똑같은 **정적 재현**. Worker 로도 원장으로도 요청이 한 건도 나가지 않는다 |
+| PC2 (`?mobile-sync=1`) | L36 에 들어오면 2초마다 Worker 에 묻고 숫자를 바꾼다. L36 을 떠나면 타이머와 진행 중인 요청을 모두 거둔다. 탭이 가려져 있으면 쉰다 |
 | 미리보기 (`?preview=1`) | 정적 재현. PDF 는 언제 뽑아도 같은 그림이어야 한다 |
 
-iframe 하나가 뜨면 그 창은 1초마다 원장을 조회합니다. 강의장 PC 한 대면 문제가 없지만,
-강의 사이트는 공개돼 있어 **아무나 L36 을 열 때마다** 운영 중인 Besu 노드로 조회가
-나가게 됩니다. 그래서 실제로 강의를 진행 중인 화면에서만 끼웁니다.
+강의 사이트는 공개돼 있어 **아무나 L36 을 열 때마다** 요청이 나가게 둘 이유가 없습니다.
+그래서 실제로 강의를 진행 중인 화면에서만 켭니다. 시청자가 몇 명이든 원장이 받는 부하는
+Worker 조회기 1개뿐입니다(Worker 가 같은 2초 안의 요청을 하나로 합칩니다).
+L36 에 한 시간 넘게 머물면 조회를 스스로 멈춥니다 — Workers Free 플랜의 요청 한도는
+모바일 대본 중계와 계정 단위로 함께 쓰기 때문입니다.
+
+### 무엇이 바뀌나
+
+정적 재현의 칸(Consensus · Validators · Quorum · BLOCK HEIGHT · 최근 Block 5개의 번호 ·
+Hash · Parent · Tx)에 실제 값을 **제자리에서** 씁니다. DOM 을 바꿔 끼우지 않으므로
+칸 높이가 흔들리지 않습니다. 주소 표시줄 오른쪽에 상태가 붙습니다.
+
+| 표시 | 뜻 |
+|---|---|
+| `LIVE · 14:02:11` | 원장 응답 정상, 높이가 올라가는 중 |
+| `갱신 지연 · 마지막 Block n초 전` | 원장은 응답하지만 10초 넘게 새 Block 이 없음. 숫자는 맞다 |
+| `원장 응답 없음 · 마지막 갱신 시각` | Worker 가 원장에서 값을 못 받는 중. 마지막 값을 그대로 둔다 |
 
 ### 실패하면 어떻게 되나
 
-실시간 화면이 `준비됐다` 고 알려올 때까지 **11초** 기다립니다. 그 안에 오지 않거나
-`조회 실패` 를 알려오면 iframe 을 거두고(= 조회를 멈추고) 정적 재현만 남깁니다.
-이때 오른쪽 위에 `정적 예시 · 실시간 조회 불가` 라벨이 붙습니다 —
+처음 값이 **10초** 안에 오지 않으면, 또는 한 번 붙은 뒤 **10초(5회) 연속** 실패하면
+조회를 멈추고 정적 재현의 글자로 되돌립니다. 이때 오른쪽 위에
+`정적 예시 · 실시간 조회 불가` 라벨이 붙습니다 —
 **멈춘 그림을 살아 있는 것처럼 보여주지 않기 위해서입니다.**
 
 강의는 어느 쪽이든 그대로 이어집니다. 강사가 할 일은 없습니다.
 `전체 Dashboard 열기 ↗` 링크는 실시간 성공 여부와 관계없이 남겨 둡니다.
 
-### 어떻게 믿나
+### 서버 쪽에 필요한 것
 
-iframe 안은 다른 origin(`dlt.mrdion.kim`)입니다. 거기서 오는 메시지를 그대로 믿지 않습니다.
-
-1. `event.origin` 이 그 주소인가
-2. `event.source` 가 **이 코드가 만든 그 iframe** 인가
-3. 약속한 형식(`LECTURE_DLT_STATUS`)인가
-
-셋을 모두 통과한 것만 읽고, 읽는 것도 `ready` / `stale` / `error` 세 문자열 중 하나뿐입니다.
-반대 방향(강의 화면 → iframe)으로는 아무것도 보내지 않습니다.
-
-iframe 자체도 `sandbox="allow-scripts allow-same-origin"` 으로 폼·팝업·상위창 이동·
-다운로드를 막고, `tabindex="-1"` 로 Tab 순서에서 뺍니다.
-`allow-same-origin` 은 빼면 안 됩니다 — 빼면 iframe 이 출처 없는 창이 되어 메시지의
-origin 이 `"null"` 로 바뀌고, 저쪽이 자기 원장을 조회하는 것조차 막힙니다.
-
-반대쪽(`dlt.mrdion.kim`)도 `/lecture/embed` 에 `frame-ancestors` 를 걸어 이 강의 사이트와
-자기 자신만 감쌀 수 있게 해 두었습니다. 두 저장소가 같은 경계를 양쪽에서 잡고 있습니다.
-
-### 서버(Caddy) 설정이 필요하다
-
-`dlt.mrdion.kim` 은 **도메인 전체에 `X-Frame-Options: DENY`** 를 내려주고 있습니다
-(2026-12-05 실측). 이 헤더는 `frame-ancestors` 보다 강해서, 그대로 두면 실시간 삽입은
-**반드시 차단됩니다.** `X-Frame-Options` 에는 `DENY` 와 `SAMEORIGIN` 밖에 없어 특정
-사이트 한 곳만 허용할 수 없으므로, 삽입 경로에서만 이 헤더를 **빼고** 같은 일을 더 정확히
-하는 `frame-ancestors` 에 맡겨야 합니다.
-
-```caddyfile
-# 기존 header 블록 뒤에 둔다. 다른 경로는 DENY 를 그대로 유지한다.
-@embed path /lecture/embed /lecture/embed/*
-header @embed -X-Frame-Options
-```
-
-적용 후 확인:
-
-```
-curl -I https://dlt.mrdion.kim/lecture/embed   # x-frame-options 없음 · CSP frame-ancestors 있음
-curl -I https://dlt.mrdion.kim/lecture         # x-frame-options: DENY 그대로
-```
-
-**고치지 않아도 강의는 그대로 진행됩니다.** L36 은 11초 뒤 정적 재현 + `정적 예시 ·
-실시간 조회 불가` 라벨로 떨어집니다(실제 `DENY` 응답으로 검증함). 다만 그 11초가
-아깝다면 `screens.js` 의 `real-network` 화면에서 `live: true` 를 빼면 시도조차 하지
-않습니다.
+분산원장 운영 서버(소스·Caddy·Besu)에는 **아무 변경도 필요 없습니다.** Worker 는 이미
+공개돼 있는 읽기 전용 RPC 경로를 브라우저와 같은 방식으로 부를 뿐입니다.
+Worker 의 배포·주소는 `lecture-live/README.md` 를 보세요.
 
 ### 주소
 
 | | |
 |---|---|
-| 삽입용 (iframe) | `https://dlt.mrdion.kim/lecture/embed` |
-| 전체 Dashboard | `https://dlt.mrdion.kim/lecture` |
+| 상태 조회 (Worker) | `screens.js` 의 `NETWORK_LIVE_API` — `https://lecture-live.mrdion.kim/v1/chain-status` (Custom Domain 승인 뒤 확정) |
+| 전체 Dashboard | `https://dlt.mrdion.kim/lecture` (`NETWORK_SNAPSHOT.url`) |
 
-두 값은 `screens.js` 의 `NETWORK_SNAPSHOT.url` 하나에서 나옵니다.
+로컬 확인: `lecture-live/README.md` 의 "로컬 검증" — `?live-api=` 는 **localhost 에서 연
+페이지에서만** 받습니다.
 
 ## 화면 크기
 

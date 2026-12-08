@@ -1,0 +1,11 @@
+{
+  "name": "lecture-live",
+  "private": true,
+  "type": "module",
+  "description": "강의 L36 용 분산원장 상태 조회 Worker (읽기 전용). 테스트는 Node 내장 test runner 만 쓴다.",
+  "scripts": {
+    "test": "node --test \"test/**/*.test.mjs\"",
+    "dev": "wrangler dev --remote",
+    "local": "node tools/local-live.mjs 8898 --fake"
+  }
+}

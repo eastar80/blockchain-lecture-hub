@@ -19,3 +19,7 @@ LECTURE-*.md
 # 중계 배포 작업 산출물 (로컬 전용)
 relay/node_modules/
 relay/.wrangler/
+
+# 강의 L36 원장 상태 Worker 배포 작업 산출물 (로컬 전용)
+lecture-live/node_modules/
+lecture-live/.wrangler/

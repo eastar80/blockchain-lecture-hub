@@ -1,0 +1,38 @@
+# lecture-live/wrangler.toml — 강의 L36 용 분산원장 상태 조회 (읽기 전용)
+#
+# Workers Free 플랜 기준 설정이다. 비밀값은 들어 있지 않다.
+# relay/(모바일 대본 중계, Worker 'lecture-sync')와는 별개의 Worker 다.
+# 그쪽 소스·설정·Durable Object·Custom Domain 은 건드리지 않는다.
+#
+# 로컬 검증(배포·DNS 변경 없음):  cd lecture-live && npx wrangler dev --remote
+# 배포(별도 승인 뒤):             cd lecture-live && npx wrangler login && npx wrangler deploy
+
+name = "lecture-live"
+main = "src/worker.js"
+compatibility_date = "2026-11-01"
+
+# Custom Domain. 승인 뒤 주석을 푼다 — 배포 시 mrdion.kim 영역에 DNS 레코드 1건과 인증서가 생긴다.
+# 주석 상태에서는 workers.dev 주소로만 배포된다(DNS 변경 없음).
+# [[routes]]
+# pattern = "lecture-live.mrdion.kim"
+# custom_domain = true
+
+[vars]
+# 호출할 수 있는 Origin. CORS 는 인증 수단이 아니라 오호출 방지용이다.
+ALLOWED_ORIGINS = "https://blockchain.mrdion.kim"
+# 조회할 원장. 이미 공개된 읽기 전용 경로이며 Worker 는 여기로 eth_getBlockByNumber 만 보낸다.
+RPC_URL = "https://dlt.mrdion.kim/rpc"
+
+[[durable_objects.bindings]]
+name = "CHAIN_STATE"
+class_name = "ChainState"
+
+# SQLite 기반 Durable Object. Workers Free 플랜에서 쓸 수 있는 것은 이 방식뿐이다.
+# 저장소는 쓰지 않고 메모리만 쓴다(원장 상태는 언제든 다시 조회하면 된다).
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["ChainState"]
+
+# 요청당 CPU 상한. 한도를 넘으면 그 요청이 실패할 뿐 과금으로 넘어가지 않는다.
+[limits]
+cpu_ms = 10

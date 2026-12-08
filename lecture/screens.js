@@ -834,11 +834,14 @@ const NETWORK_BLOCKS = NETWORK_SNAPSHOT.blocks.map((b, i) => ({
 }));
 const NETWORK_LATEST = NETWORK_BLOCKS[NETWORK_BLOCKS.length - 1];
 
-/* 실제로 돌아가는 Dashboard 의 주소.
-   /lecture 는 사람이 열어 보는 전체 화면, /lecture/embed 는 슬라이드에 끼워 넣는 띠다.
-   한 곳에만 적어 두 값이 어긋나지 않게 한다. */
+/* 실제로 돌아가는 Dashboard 의 주소. 사람이 열어 보는 전체 화면이다. */
 const NETWORK_DASHBOARD_URL = `https://${NETWORK_SNAPSHOT.url}`;
-const NETWORK_EMBED_URL = `${NETWORK_DASHBOARD_URL}/embed`;
+
+/* L36 이 실시간 값을 받아 오는 곳 — 읽기 전용 Cloudflare Worker (lecture-live/).
+   원장(RPC)을 이 페이지가 직접 부르지 않는다. Worker 가 2초에 한 번 원장을 보고 정리해 둔
+   상태를 받아 올 뿐이라, 시청자가 몇 명이든 원장이 받는 부하는 Worker 조회기 1개다.
+   주소는 Custom Domain 승인 뒤 확정된다(lecture-live/README.md). 로컬 확인은 ?live-api= 로 덮어쓴다. */
+const NETWORK_LIVE_API = 'https://lecture-live.mrdion.kim/v1/chain-status';
 
 /**
  * 분산원장 Dashboard 미리보기.
@@ -846,18 +849,18 @@ const NETWORK_EMBED_URL = `${NETWORK_DASHBOARD_URL}/embed`;
  * 기본은 **정적 재현**이다. 위의 NETWORK_SNAPSHOT 을 그대로 그린다. 인터넷이 없어도,
  * 원장이 멈춰 있어도, PDF 로 뽑아도 같은 그림이 나온다 — 강의 자료로서 그게 맞다.
  *
- * `live: true` 를 주면 **그 자리에 실시간 화면을 끼울 수 있는 상태**로만 만든다.
- * 실제로 끼우는 일은 `live-dashboard.js` 가 하고, 끼우지 못하면 정적 재현이 그대로 남는다.
- * 여기서는 자리와 안내 문구만 미리 깔아 둔다 — 그래야 실시간이 실패해도 화면이 비지 않는다.
+ * `live: true` 를 주면 **그 자리에 실제 값을 채울 수 있는 상태**로만 만든다 — 각 칸에
+ * `data-np` 이름표를 붙이고 상태 표시·안내 문구 자리를 깔아 둔다. 실제로 채우는 일은
+ * `live-dashboard.js` 가 하고, 채우지 못하면 정적 재현이 그대로 남는다.
+ * 같은 DOM 의 글자만 바뀌므로 칸 높이가 흔들리지 않고, 되돌리기도 글자만 되돌리면 된다.
  */
 const networkPreview = ({ tag, callouts = [], foot, live = false }) => `
-  <figure class="np${live ? ' np-live' : ''}"${live ? ` data-live-src="${NETWORK_EMBED_URL}"` : ''}>
+  <figure class="np${live ? ' np-live' : ''}"${live ? ` data-live-api="${NETWORK_LIVE_API}"` : ''}>
     ${tag ? `<figcaption class="np-tag">${tag}</figcaption>` : ''}
-    ${live ? '<div class="np-stack">' : ''}
     <div class="np-shot" role="img" aria-label="${NETWORK_SNAPSHOT.title} 화면 — 블록 높이 ${NETWORK_SNAPSHOT.height} 와 최근 블록 ${NETWORK_BLOCKS.length}개가 이어진 모습">
       <div class="np-bar">
         <span class="np-dots" aria-hidden="true"></span>
-        <span class="np-url">${NETWORK_SNAPSHOT.url}</span>
+        <span class="np-url">${NETWORK_SNAPSHOT.url}</span>${live ? '<span class="np-live-state" data-np="state" hidden></span>' : ''}
       </div>
       <div class="np-page">
         <div class="np-head">
@@ -865,18 +868,18 @@ const networkPreview = ({ tag, callouts = [], foot, live = false }) => `
           <p class="np-badge">${NETWORK_SNAPSHOT.engine}</p>
           <ul class="np-meta">
             ${NETWORK_SNAPSHOT.meta.map(m => `
-              <li><span class="np-k">${m.k}</span><strong class="np-v">${m.v}</strong></li>`).join('')}
+              <li><span class="np-k">${m.k}</span><strong class="np-v"${live ? ` data-np="${m.k.toLowerCase()}"` : ''}>${m.v}</strong></li>`).join('')}
           </ul>
         </div>
 
         <div class="np-height">
           <p class="np-height-k">${NETWORK_SNAPSHOT.heightLabel}</p>
-          <p class="np-height-v">${NETWORK_SNAPSHOT.height}</p>
+          <p class="np-height-v"${live ? ' data-np="height"' : ''}>${NETWORK_SNAPSHOT.height}</p>
         </div>
 
         <ol class="np-chain">
           ${NETWORK_BLOCKS.map(b => `
-            <li class="np-block${b.latest ? ' np-block-latest' : ''}">
+            <li class="np-block${b.latest ? ' np-block-latest' : ''}"${live ? ' data-np="block"' : ''}>
               <span class="np-block-n">#${b.n}</span>
               <span class="np-block-h">${b.hash}</span>
               <span class="np-block-p">parent ${b.parent}</span>
@@ -884,15 +887,13 @@ const networkPreview = ({ tag, callouts = [], foot, live = false }) => `
         </ol>
 
         <dl class="np-latest">
-          <div><dt>Hash</dt><dd>${NETWORK_LATEST.hash}</dd></div>
-          <div><dt>Parent</dt><dd>${NETWORK_LATEST.parent}</dd></div>
-          <div><dt>Tx</dt><dd>${NETWORK_LATEST.tx}</dd></div>
+          <div><dt>Hash</dt><dd${live ? ' data-np="latest-hash"' : ''}>${NETWORK_LATEST.hash}</dd></div>
+          <div><dt>Parent</dt><dd${live ? ' data-np="latest-parent"' : ''}>${NETWORK_LATEST.parent}</dd></div>
+          <div><dt>Tx</dt><dd${live ? ' data-np="latest-tx"' : ''}>${NETWORK_LATEST.tx}</dd></div>
         </dl>
       </div>
-    </div>
-    ${live ? `
-      <p class="np-live-note" hidden>정적 예시 · 실시간 조회 불가</p>
-    </div>
+    </div>${live ? `
+    <p class="np-live-note" hidden>정적 예시 · 실시간 조회 불가</p>
     <p class="np-live-open" hidden>
       <a href="${NETWORK_DASHBOARD_URL}" target="_blank" rel="noopener noreferrer">전체 Dashboard 열기 ↗</a>
     </p>` : ''}
